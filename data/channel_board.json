@@ -1,74 +1,10 @@
 {
-  "asof": "2026-11-20",
+  "asof": "2026-11-27",
   "brands": [
     {
       "브랜드": "KODEX",
       "홈": "https://www.kodex.com",
-      "이벤트목록": [
-        {
-          "제목": "KODEX 월배당 ETF 분배금 인증 이벤트🎄🎁",
-          "링크": "https://www.samsungfund.com/etf/lounge/event-view.do?seq=110",
-          "상태": "진행중",
-          "시작": "2026-11-19",
-          "종료": "2026-12-25"
-        },
-        {
-          "제목": "(신규상장) KODEX 미국나스닥100미국채혼합50 ETF 투자&퀴즈 이벤트💵",
-          "링크": "https://www.samsungfund.com/etf/lounge/event-view.do?seq=109",
-          "상태": "진행중",
-          "시작": "2026-11-10",
-          "종료": "2026-12-31"
-        },
-        {
-          "제목": "1위를 담다🥇연금, Kodex하다💙 보유인증 이벤트",
-          "링크": "https://www.samsungfund.com/etf/lounge/event-view.do?seq=108",
-          "상태": "진행중",
-          "시작": "2026-10-21",
-          "종료": "2026-11-30"
-        },
-        {
-          "제목": "(신규상장) KODEX 미국배당다우존스액티브 ETF 투자 이벤트📈",
-          "링크": "https://www.samsungfund.com/etf/lounge/event-view.do?seq=107",
-          "상태": "진행중",
-          "시작": "2026-10-20",
-          "종료": "2026-11-30"
-        },
-        {
-          "제목": "(신규상장) KODEX 미국AI에이전트액티브 ETF 투자 이벤트🤖",
-          "링크": "https://www.samsungfund.com/etf/lounge/event-view.do?seq=106",
-          "상태": "진행중",
-          "시작": "2026-10-13",
-          "종료": "2026-11-30"
-        },
-        {
-          "제목": "매월 참여하는 KODEX 연금계좌 투자 이벤트",
-          "링크": "https://www.samsungfund.com/etf/lounge/event-view.do?seq=103",
-          "상태": "진행중",
-          "시작": "2026-09-01",
-          "종료": "2026-12-31"
-        },
-        {
-          "제목": "대한민국 대표 KODEX 200 ETF 적립식 매수 이벤트📈",
-          "링크": "https://www.samsungfund.com/etf/lounge/event-view.do?seq=104",
-          "상태": "진행중",
-          "시작": "2026-09-10",
-          "종료": "2026-12-31"
-        },
-        {
-          "제목": "KODEX 미국대표지수 ETF 적립식 매수 이벤트📈",
-          "링크": "https://www.samsungfund.com/etf/lounge/event-view.do?seq=92",
-          "상태": "진행중",
-          "시작": "2026-06-01",
-          "종료": "2026-12-31"
-        },
-        {
-          "제목": "Kodex ETF 증권사 이벤트 안내",
-          "링크": "https://www.samsungfund.com/etf/lounge/event-view.do?seq=33",
-          "상태": "진행중",
-          "시작": "2026-01-01",
-          "종료": "2026-12-31"
-        }
-      ],
+      "이벤트목록": [],
       "이벤트": {
         "라벨": "EVENT Kodex 이벤트 안내🎁",
         "링크": "https://www.kodex.com/etf/lounge/event.do"
@@ -85,7 +21,7 @@
         {
           "제목": "상품안내 종목코드 : 379800 KODEX 미국S&P500 ETF 장기 투자의 기본, 가장 먼저 담아야 할 연금·ISA 필수 상품 현재가 21",
           "링크": "https://www.kodex.com/etf/product/view.do?id=2ETFE4",
-          "NEW": true,
+          "NEW": false,
           "링크유형": "상품",
           "노출": "메인 배너",
           "슬롯수": 1
@@ -101,13 +37,13 @@
         {
           "제목": "상품안내 종목코드 : 379810 KODEX 미국나스닥100 ETF 장기 투자의 기본, 가장 먼저 담아야 할 연금·ISA 필수 상품 현재가 23",
           "링크": "https://www.kodex.com/etf/product/view.do?id=2ETFE3",
-          "NEW": true,
+          "NEW": false,
           "링크유형": "상품",
           "노출": "메인 배너",
           "슬롯수": 2
         },
         {
-          "제목": "상품안내 종목코드 : 498400 KODEX 200타겟위클리커버드콜 ETF 코스피 주가흐름 기대와 월배당을 한번에 추구! 현재가 13,885원",
+          "제목": "상품안내 종목코드 : 498400 KODEX 200타겟위클리커버드콜 ETF 코스피 주가흐름 기대와 월배당을 한번에 추구! 현재가 13,980원",
           "링크": "https://www.kodex.com/etf/product/view.do?id=2ETFP4",
           "NEW": true,
           "링크유형": "상품",
@@ -120,78 +56,7 @@
     {
       "브랜드": "TIGER",
       "홈": "https://www.tigeretf.com",
-      "이벤트목록": [
-        {
-          "제목": "TIGER 월배당 ETF로 격주 배당 포트폴리오 완성! TIGER 국내 월배당 ETF 2종 분배금 인증 & 퀴즈 이벤트",
-          "링크": "https://investments.miraeasset.com/tigeretf/ko/customer/event/view.do?detailsKey=201",
-          "상태": "진행중",
-          "시작": "2026-11-16",
-          "종료": "2026-12-24"
-        },
-        {
-          "제목": "세금은 아끼고 월배당은 기대하고, TIGER 200커버드콜액티브 ETF 매수인증 이벤트",
-          "링크": "https://investments.miraeasset.com/tigeretf/ko/customer/event/view.do?detailsKey=199",
-          "상태": "진행중",
-          "시작": "2026-11-10",
-          "종료": "2026-12-09"
-        },
-        {
-          "제목": "2026 TIGER ETF 모의고사(연금투자 영역) 이벤트",
-          "링크": "https://investments.miraeasset.com/tigeretf/ko/customer/event/view.do?detailsKey=198",
-          "상태": "진행중",
-          "시작": "2026-11-09",
-          "종료": "2026-11-30"
-        },
-        {
-          "제목": "연말맞이 투자는, 내년을 넘어 멀리 보는 TIGER 미국S&P500으로! TIGER 미국S&P500 ETF 매수 인증 이벤트",
-          "링크": "https://investments.miraeasset.com/tigeretf/ko/customer/event/view.do?detailsKey=197",
-          "상태": "진행중",
-          "시작": "2026-11-02",
-          "종료": "2026-11-30"
-        },
-        {
-          "제목": "TIGER ETF 절세 투자 가이드북 다운로드 이벤트",
-          "링크": "https://investments.miraeasset.com/tigeretf/ko/customer/event/view.do?detailsKey=195",
-          "상태": "진행중",
-          "시작": "2026-10-23",
-          "종료": "2026-11-30"
-        },
-        {
-          "제목": "TIGER 커버드콜 ETF 매수 인증 & 7행시 이벤트",
-          "링크": "https://investments.miraeasset.com/tigeretf/ko/customer/event/view.do?detailsKey=194",
-          "상태": "진행중",
-          "시작": "2026-10-22",
-          "종료": "2026-11-20"
-        },
-        {
-          "제목": "TIGER ETF 미국대표지수 적립식 매수인증 이벤트",
-          "링크": "https://investments.miraeasset.com/tigeretf/ko/customer/event/view.do?detailsKey=183",
-          "상태": "진행중",
-          "시작": "2026-08-03",
-          "종료": "2026-12-31"
-        },
-        {
-          "제목": "TIGER ETF 증권사 이벤트",
-          "링크": "https://investments.miraeasset.com/tigeretf/ko/customer/event/view.do?detailsKey=192",
-          "상태": "진행중",
-          "시작": "",
-          "종료": ""
-        },
-        {
-          "제목": "나만의 TIGER ETF 적립식 포트폴리오 만들기 이벤트",
-          "링크": "https://investments.miraeasset.com/tigeretf/ko/customer/event/view.do?detailsKey=196",
-          "상태": "종료",
-          "시작": "2026-10-26",
-          "종료": "2026-11-15"
-        },
-        {
-          "제목": "(당첨자 발표) 2026 TIGER ETF 모의고사(대표지수 영역) 이벤트",
-          "링크": "https://investments.miraeasset.com/tigeretf/ko/customer/event/view.do?detailsKey=193",
-          "상태": "종료",
-          "시작": "2026-10-19",
-          "종료": "2026-11-08"
-        }
-      ],
+      "이벤트비고": "이벤트 수집 실패: HTTPError",
       "배너": [
         {
           "제목": "[TIGER ETF 가이드북] 다가오는 연말, ETF 절세 투자는?",
@@ -234,25 +99,25 @@
           "슬롯수": 1
         }
       ],
-      "순서근거": "사이트 노출 순서"
+      "비고": "수집 실패(HTTPError) — 직전 데이터 유지"
     },
     {
       "브랜드": "ACE",
       "홈": "https://www.aceetf.co.kr",
       "이벤트목록": [
         {
+          "제목": "[EVENT] 2026 ACE ETF 고객 감사제2_ 의견 설문 이벤트 (11/25~)",
+          "링크": "https://www.aceetf.co.kr/cs/notice/7463",
+          "상태": "",
+          "시작": "2026-11-25",
+          "종료": ""
+        },
+        {
           "제목": "2026 4Q ACE 연금투자 가이드북 10만명 무료배송 및 커피 추첨 이벤트",
           "링크": "https://www.aceetf.co.kr/cs/notice/7142",
           "상태": "",
           "시작": "2026-10-12",
           "종료": ""
-        },
-        {
-          "제목": "[EVENT] ACE 미국 대표지수 라인업 매수이벤트(~11/30)",
-          "링크": "https://www.aceetf.co.kr/cs/notice/7062",
-          "상태": "진행중",
-          "시작": "2026-10-01",
-          "종료": "2026-11-30"
         },
         {
           "제목": "[EVENT] [세미나] 한투스테이션 41회_ACE 미국AI TOP6 Plus ETF 알아보기",
@@ -292,7 +157,7 @@
           "제목": "ACE 반도체Plus전략산업 — 대한민국을 이끄는 전략산업, 반도체+조·방·원에 투자!",
           "링크": "https://www.aceetf.co.kr/fund/K55101EY1762",
           "순위근거": "rank 2-1",
-          "NEW": true,
+          "NEW": false,
           "링크유형": "상품",
           "노출": "메인 배너",
           "슬롯수": 1
@@ -301,7 +166,7 @@
           "제목": "ACE 미국 데일리타겟커버드콜 시리즈 — - ACE 미국500/빅테크7+/반도체 데일리타겟커버드콜(합성) 미국 시장의 성장 가능성과 월분배 추구를 동시에!",
           "링크": "https://www.aceetf.co.kr/fund?searchText=%EB%8D%B0%EC%9D%BC%EB%A6%AC%ED%83%80%EA%B2%9F%EC%BB%A4%EB%B2%84%EB%93%9C%EC%BD%9C",
           "순위근거": "rank 2-2",
-          "NEW": true,
+          "NEW": false,
           "링크유형": "상품",
           "노출": "메인 배너",
           "슬롯수": 2
@@ -348,13 +213,6 @@
           "링크": "https://www.soletf.com/ko/cs/notice/75",
           "상태": "",
           "시작": "2026-02-23",
-          "종료": ""
-        },
-        {
-          "제목": "SOL ETF 고객 감사 2월 인증 이벤트 ㅣ 분배금 받고! 매수하고! 인증 이벤트",
-          "링크": "https://www.soletf.com/ko/cs/notice/71",
-          "상태": "",
-          "시작": "2026-02-02",
           "종료": ""
         }
       ],
@@ -461,14 +319,14 @@
         {
           "제목": "[이벤트] PLUS ETF 신규 상장 퀴즈 이벤트 (~11/23) | 11월 24일 신규 상장",
           "링크": "https://www.plusetf.co.kr/customer/notice/detail?n=32398",
-          "상태": "진행중",
+          "상태": "종료",
           "시작": "2026-11-16",
           "종료": "2026-11-23"
         },
         {
           "제목": "[이벤트] PLUS ETF 반도체 시리즈 매수 인증 이벤트 (~11/20)",
           "링크": "https://www.plusetf.co.kr/customer/notice/detail?n=32303",
-          "상태": "진행중",
+          "상태": "종료",
           "시작": "2026-11-03",
           "종료": "2026-11-20"
         },
@@ -498,9 +356,9 @@
           "슬롯수": 1
         },
         {
-          "제목": "PLUS AI반도체소부장액티브 ETF",
-          "링크": "https://www.plusetf.co.kr/product/detail?n=006410",
-          "NEW": false,
+          "제목": "PLUS 글로벌AI병목 인프라액티브 ETF",
+          "링크": "https://www.plusetf.co.kr/product/detail?n=006411",
+          "NEW": true,
           "링크유형": "상품",
           "노출": "메인 배너",
           "슬롯수": 1
