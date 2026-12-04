@@ -1,5 +1,5 @@
 {
-  "asof": "2026-11-28",
+  "asof": "2026-12-04",
   "brands": [
     {
       "브랜드": "KODEX",
@@ -43,9 +43,9 @@
           "슬롯수": 2
         },
         {
-          "제목": "상품안내 종목코드 : 498400 KODEX 200타겟위클리커버드콜 ETF 코스피 주가흐름 기대와 월배당을 한번에 추구! 현재가 13,980원",
+          "제목": "상품안내 종목코드 : 498400 KODEX 200타겟위클리커버드콜 ETF 코스피 주가흐름 기대와 월배당을 한번에 추구! 현재가 14,910원",
           "링크": "https://www.kodex.com/etf/product/view.do?id=2ETFP4",
-          "NEW": false,
+          "NEW": true,
           "링크유형": "상품",
           "노출": "메인 배너",
           "슬롯수": 1
@@ -56,7 +56,78 @@
     {
       "브랜드": "TIGER",
       "홈": "https://www.tigeretf.com",
-      "이벤트비고": "이벤트 수집 실패: HTTPError",
+      "이벤트목록": [
+        {
+          "제목": "2026 TIGER 연말감사제! TIGER ETF 연말 보유 인증 & 투표 이벤트",
+          "링크": "https://investments.miraeasset.com/tigeretf/ko/customer/event/view.do?detailsKey=206",
+          "상태": "진행중",
+          "시작": "2026-12-03",
+          "종료": "2026-12-31"
+        },
+        {
+          "제목": "TIGER 미국3개지수액티브 신규 상장 기념 보유 인증 이벤트",
+          "링크": "https://investments.miraeasset.com/tigeretf/ko/customer/event/view.do?detailsKey=205",
+          "상태": "진행중",
+          "시작": "2026-12-01",
+          "종료": "2026-12-21"
+        },
+        {
+          "제목": "TIGER 미국3개지수액티브 신규 상장 기념 퀴즈 이벤트",
+          "링크": "https://investments.miraeasset.com/tigeretf/ko/customer/event/view.do?detailsKey=202",
+          "상태": "진행중",
+          "시작": "2026-12-01",
+          "종료": "2026-12-21"
+        },
+        {
+          "제목": "TIGER ETF X 교보문고 이벤트",
+          "링크": "https://investments.miraeasset.com/tigeretf/ko/customer/event/view.do?detailsKey=200",
+          "상태": "진행중",
+          "시작": "2026-12-01",
+          "종료": "2027-01-31"
+        },
+        {
+          "제목": "대표지수부터 월배당, 채권까지! TIGER 연금 대표 ETF 12종 매수 인증 & 퀴즈 이벤트",
+          "링크": "https://investments.miraeasset.com/tigeretf/ko/customer/event/view.do?detailsKey=203",
+          "상태": "진행중",
+          "시작": "2026-11-23",
+          "종료": "2026-12-30"
+        },
+        {
+          "제목": "TIGER 월배당 ETF로 격주 배당 포트폴리오 완성! TIGER 국내 월배당 ETF 2종 분배금 인증 & 퀴즈 이벤트",
+          "링크": "https://investments.miraeasset.com/tigeretf/ko/customer/event/view.do?detailsKey=201",
+          "상태": "진행중",
+          "시작": "2026-11-16",
+          "종료": "2026-12-24"
+        },
+        {
+          "제목": "세금은 아끼고 월배당은 기대하고, TIGER 200커버드콜액티브 ETF 매수인증 이벤트",
+          "링크": "https://investments.miraeasset.com/tigeretf/ko/customer/event/view.do?detailsKey=199",
+          "상태": "진행중",
+          "시작": "2026-11-10",
+          "종료": "2026-12-09"
+        },
+        {
+          "제목": "TIGER ETF 미국대표지수 적립식 매수인증 이벤트",
+          "링크": "https://investments.miraeasset.com/tigeretf/ko/customer/event/view.do?detailsKey=183",
+          "상태": "진행중",
+          "시작": "2026-08-03",
+          "종료": "2026-12-31"
+        },
+        {
+          "제목": "TIGER ETF 증권사 이벤트",
+          "링크": "https://investments.miraeasset.com/tigeretf/ko/customer/event/view.do?detailsKey=192",
+          "상태": "진행중",
+          "시작": "",
+          "종료": ""
+        },
+        {
+          "제목": "(당첨자 발표) 2026 TIGER ETF 모의고사(연금투자 영역) 이벤트",
+          "링크": "https://investments.miraeasset.com/tigeretf/ko/customer/event/view.do?detailsKey=198",
+          "상태": "종료",
+          "시작": "2026-11-09",
+          "종료": "2026-11-30"
+        }
+      ],
       "배너": [
         {
           "제목": "[TIGER ETF 가이드북] 다가오는 연말, ETF 절세 투자는?",
@@ -67,7 +138,7 @@
           "슬롯수": 1
         },
         {
-          "제목": "[Hot ETF] TIGER 글로벌LLM액티브 ETF",
+          "제목": "[Hot ETF] TIGER 미국3개지수 액티브 ETF",
           "링크": "https://investments.miraeasset.com",
           "노출": "메인 배너",
           "NEW": true,
@@ -86,7 +157,7 @@
           "제목": "[Hot ETF] TIGER 200 커버드콜액티브 ETF",
           "링크": "https://investments.miraeasset.com",
           "노출": "메인 배너",
-          "NEW": true,
+          "NEW": false,
           "링크유형": "홈페이지",
           "슬롯수": 1
         },
@@ -99,7 +170,7 @@
           "슬롯수": 1
         }
       ],
-      "비고": "수집 실패(HTTPError) — 직전 데이터 유지"
+      "순서근거": "사이트 노출 순서"
     },
     {
       "브랜드": "ACE",
@@ -108,6 +179,13 @@
         {
           "제목": "[EVENT] 2026 ACE ETF 고객 감사제2_ 의견 설문 이벤트 (11/25~)",
           "링크": "https://www.aceetf.co.kr/cs/notice/7463",
+          "상태": "",
+          "시작": "2026-11-25",
+          "종료": ""
+        },
+        {
+          "제목": "[EVENT] 2026 ACE ETF 고객 감사제 1_ 보유 고객 대상 이벤트 (11/25~)",
+          "링크": "https://www.aceetf.co.kr/cs/notice/7462",
           "상태": "",
           "시작": "2026-11-25",
           "종료": ""
@@ -263,7 +341,11 @@
     {
       "브랜드": "RISE",
       "홈": "https://www.riseetf.co.kr",
-      "이벤트비고": "이벤트 수집 실패: ConnectTimeout",
+      "이벤트비고": "이벤트 수집 실패: HTTPError",
+      "이벤트": {
+        "라벨": "이벤트",
+        "링크": "https://www.riseetf.co.kr/support/events"
+      },
       "배너": [
         {
           "제목": "RISE 글로벌AI 낸드메모리반도체 당신의 NEW 반도체 투자가 향하는 곳은 어디입니까?",
@@ -306,12 +388,34 @@
           "슬롯수": 1
         }
       ],
-      "비고": "수집 실패(ConnectTimeout) — 직전 데이터 유지"
+      "비고": "수집 실패(ValueError) — 직전 데이터 유지"
     },
     {
       "브랜드": "PLUS",
       "홈": "https://www.plusetf.co.kr",
-      "이벤트비고": "이벤트 수집 실패: ConnectTimeout",
+      "이벤트목록": [
+        {
+          "제목": "[이벤트] PLUS ETF 신규 상장 퀴즈 이벤트 (~11/23) | 11월 24일 신규 상장",
+          "링크": "https://www.plusetf.co.kr/customer/notice/detail?n=32398",
+          "상태": "종료",
+          "시작": "2026-11-16",
+          "종료": "2026-11-23"
+        },
+        {
+          "제목": "[이벤트] PLUS ETF 반도체 시리즈 매수 인증 이벤트 (~11/20)",
+          "링크": "https://www.plusetf.co.kr/customer/notice/detail?n=32303",
+          "상태": "종료",
+          "시작": "2026-11-03",
+          "종료": "2026-11-20"
+        },
+        {
+          "제목": "[이벤트]PLUS ETF 브랜드 필름 런칭 기념! 감상평 댓글 이벤트 (~9/30)",
+          "링크": "https://www.plusetf.co.kr/customer/notice/detail?n=32059",
+          "상태": "종료",
+          "시작": "2026-09-14",
+          "종료": "2026-09-30"
+        }
+      ],
       "배너": [
         {
           "제목": "PLUS ETF 11월 분배금 지급 안내",
@@ -332,7 +436,7 @@
         {
           "제목": "PLUS 글로벌AI병목 인프라액티브 ETF",
           "링크": "https://www.plusetf.co.kr/product/detail?n=006411",
-          "NEW": true,
+          "NEW": false,
           "링크유형": "상품",
           "노출": "메인 배너",
           "슬롯수": 1
@@ -354,7 +458,7 @@
           "슬롯수": 1
         }
       ],
-      "비고": "수집 실패(ConnectTimeout) — 직전 데이터 유지"
+      "순서근거": "사이트 노출 순서"
     },
     {
       "브랜드": "HANARO",
@@ -406,14 +510,6 @@
         {
           "제목": "HANARO 미국AI광통신TOP10 미국 AI광통신 인프라의 핵심 기업 TOP10에 투자하는 ETF",
           "링크": "https://www.hanaroetf.com/fund/A7499D2757FC46EF",
-          "NEW": false,
-          "링크유형": "상품",
-          "노출": "메인 배너",
-          "슬롯수": 1
-        },
-        {
-          "제목": "HANARO 미국 AI메모리반도체TOP4+ AI인프라의 핵심! AI 메모리/스토리지 관련 미국 대표 기업에 투자하는 ETF",
-          "링크": "https://www.hanaroetf.com/fund/02A7759F70B44A77",
           "NEW": false,
           "링크유형": "상품",
           "노출": "메인 배너",
