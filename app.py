@@ -2742,6 +2742,7 @@ with tab_report:
     niche_go = [n for n in niche_all if n["판정"] == "출시 검토"]
     niche_watch = [n for n in niche_all if n["판정"] == "관찰"]
     niche_hold = [n for n in niche_all if n["판정"] == "보류"]
+    niche_aff = [n for n in niche_all if n["판정"] == "계열 보유"]
 
     ctx = {
         "week": report_week, "asof": _sb_all.get("asof", ""), "issued": dt.date.today().isoformat(),
@@ -2757,7 +2758,7 @@ with tab_report:
         "expansion": EXPANSION_CANDS, "expansion_dropped": EXPANSION_DROPPED,
         "n_expanding": _n_exp, "aum_hurdle": D.AUM_MARKETABLE,
         "niche_go": niche_go, "niche_watch": niche_watch, "n_niche": len(niche_all),
-        "n_niche_hold": len(niche_hold), "niche_sectors": niche_sectors,
+        "n_niche_hold": len(niche_hold), "niche_sectors": niche_sectors, "niche_aff": niche_aff,
         "search": rep_search,
     }
 
@@ -2940,7 +2941,12 @@ with tab_report:
             st.markdown(
                 f'<div class="card"><div style="font-size:0.82rem;color:{MUTED};line-height:1.6;">'
                 + (f'태동·확산 {_n_tsec}개 섹터에서 KODEX에 없는 세부 테마 {len(niche_all)}건을 '
-                   f'찾았지만 출시 기준을 넘는 곳은 없습니다.' if niche_all else
+                   f'찾았지만 출시 기준을 넘는 곳은 없습니다.'
+                   + ("<br>계열사 KoAct가 이미 같은 테마를 운용 중이라 제외 — "
+                      + " · ".join(f'<b>{d["가칭"].replace("KODEX ", "")}</b>({d["섹터"]} '
+                                   f'{d["시장규모억"]:,.0f}억 ↔ {d["계열상품"]} {d["계열순자산억"]:,.0f}억)'
+                                   for d in niche_aff)
+                      if niche_aff else "") if niche_all else
                    (f'태동·확산 {_n_tsec}개 섹터의 경쟁 상품은 모두 KODEX에 비슷한 상품이 있습니다.'
                     if _n_tsec else '이번 주 태동·확산 국면 섹터가 없습니다.'))
                 + '</div></div>', unsafe_allow_html=True)
@@ -2950,6 +2956,10 @@ with tab_report:
             + ("관찰 — " + " · ".join(f'{d["가칭"].replace("KODEX ", "")}({d["섹터"]}) '
                                      f'{d["시장규모억"]:,.0f}억 · {D.NICHE_FLOW_WEEKS}주 {d["유입12주억"]:+,.0f}억'
                                      for d in niche_watch) + "<br>" if niche_watch else "")
+            + ("계열 보유 — " + " · ".join(
+                f'{d["가칭"].replace("KODEX ", "")}({d["섹터"]}) {d["시장규모억"]:,.0f}억 ↔ '
+                f'{d["계열상품"]} {d["계열순자산억"]:,.0f}억' for d in niche_aff) + "<br>"
+               if niche_aff and niche_go else "")
             + (f'보류 {len(niche_hold)}건 — 시장 규모가 작음<br>' if niche_hold else "")
             + '추종 지수 존재 여부와 구성종목은 담당자 검증이 필요합니다</div>',
             unsafe_allow_html=True)
@@ -2966,6 +2976,12 @@ with tab_report:
                          "KODEX에 사실상 같은 상품이 없는 것만 남깁니다. 커버드콜은 커버드콜끼리 "
                          "비교하고, 해외 상품은 구성종목 대신 일별 수익률 상관(0.95)으로 봅니다. "
                          "서로 겹치는 경쟁 상품은 하나의 세부 테마로 묶습니다."),
+                        ("계열사 KoAct가 같은 테마를 운용하지 않을 것",
+                         "삼성액티브자산운용(KoAct)은 삼성자산운용에서 분할된 계열사로 액티브 ETF를 "
+                         "냅니다. 묶음 안 상품 하나라도 KoAct 상품과 구성종목이 "
+                         f"{D.NICHE_SAME_AS_KODEX:.0f}% 이상 겹치면(해외는 수익률 상관 0.95 이상) "
+                         "그룹이 이미 그 테마를 운용 중이라 후보에서 뺍니다. 두 회사는 지금도 "
+                         "KoAct 주력(코스닥·바이오헬스케어·밸류업 액티브)을 KODEX로 내지 않았습니다."),
                         (f"시장 규모 {D.GAP_MARKET_VIABLE:,.0f}억 이상 + 최근 {D.NICHE_FLOW_WEEKS}주 순유입 플러스",
                          "경쟁사가 실제로 모은 돈(규모)과 지금도 들어오는 돈(순유입)을 함께 봅니다. "
                          f"규모가 {D.NICHE_GROWTH_FLOOR:,.0f}억 이상이면서 {D.NICHE_FLOW_WEEKS}주 순유입이 "

@@ -144,6 +144,17 @@ def classify_etf(name: str) -> tuple[str, str]:
     return theme, market
 
 
+# 삼성 계열 브랜드 — 모니터링 대상(ISSUERS)이 아니라 '우리 라인업'으로 본다.
+# 삼성액티브자산운용(2022년 삼성자산운용에서 분할)은 액티브 ETF를 KoAct로 낸다.
+# 출시 후보를 고를 때 KoAct가 이미 가진 상품과 비슷한 것은 피한다 — 실제로 두 회사는
+# KoAct 주력(코스닥·바이오헬스케어·밸류업·배당성장 액티브)을 KODEX로 내지 않았다.
+AFFILIATE_BRANDS = {"KoAct": "삼성액티브자산운용"}
+
+
+def affiliate_of(name: str) -> str | None:
+    return next((b for b in AFFILIATE_BRANDS if name.startswith(b + " ")), None)
+
+
 def etf_brand_of(name: str) -> str | None:
     for old, new in _BRAND_ALIAS.items():          # 'TIMEFOLIO'가 'TIME'보다 먼저 걸려야 한다
         if name.startswith(old):
@@ -1623,7 +1634,9 @@ def launch_niche_review(board: list[dict], flows: dict, holdings: dict, rosters:
       2. KODEX 공백 — KODEX 어느 상품과도(같은 포장끼리) 구성 겹침 70% 미만,
                      해외는 수익률 상관 0.95 미만.
       3. 세부 테마 — 공백 상품끼리 겹침 50% 이상(해외는 상관 0.9 이상)이면 하나로 묶는다.
-      4. 시장성 — 경쟁사가 실제로 모은 돈과 지금 들어오는 돈으로 판정한다.
+      4. 계열 보유 — 묶음 안 상품 하나라도 삼성 계열(KoAct) 상품과 겹침 70% 이상
+                     (해외는 상관 0.95 이상)이면 그룹이 이미 그 테마를 운용 중이라 뺀다.
+      5. 시장성 — 경쟁사가 실제로 모은 돈과 지금 들어오는 돈으로 판정한다.
            출시 검토: 규모 3,000억 이상 + 12주 순유입 플러스
                      또는 규모 1,000억 이상 + 12주 순유입이 규모의 30% 이상(커지는 시장)
            관찰     : 규모는 되는데 자금이 정체·유출
@@ -1633,6 +1646,10 @@ def launch_niche_review(board: list[dict], flows: dict, holdings: dict, rosters:
     # (실측: TIME 코스피액티브가 정보기술 출시 후보로 올라옴) — 섹터 상품이 아니다.
     etfs = [e for e in flows.get("etfs", []) if not _NICHE_EXCLUDE.search(e["종목명"])
             and classify_etf(e["종목명"])[0] != "시장대표"]
+    # 삼성 계열(KoAct) — 경쟁 상품이 아니라 '우리 라인업'. 섹터 배정에만 함께 넣는다.
+    affs = [e for e in flows.get("계열etfs", []) if not _NICHE_EXCLUDE.search(e["종목명"])
+            and classify_etf(e["종목명"])[0] != "시장대표"]
+    aff_names = {e["종목명"] for e in affs}
     weeks = flows.get("weeks", [])[-NICHE_FLOW_WEEKS:]
 
     def flow(e):
@@ -1658,7 +1675,7 @@ def launch_niche_review(board: list[dict], flows: dict, holdings: dict, rosters:
     stage_of = {r["섹터"]: r.get("단계", "") for r in board}
     targets = [s for s in rosters if stage_of.get(s["섹터"]) in NICHE_STAGES]
     kodex = [e for e in etfs if e["운용사"] == "KODEX"]
-    domestic = [e for e in etfs if not _NICHE_OVERSEAS.search(e["종목명"])
+    domestic = [e for e in etfs + affs if not _NICHE_OVERSEAS.search(e["종목명"])
                 and classify_etf(e["종목명"])[1] == "한국" and holdings.get(e["티커"])]
 
     # 1) 상품 → 섹터. 한 상품이 여러 섹터에 걸치면(반도체·정보기술) 비중이 가장 큰 곳 하나로
@@ -1676,12 +1693,12 @@ def launch_niche_review(board: list[dict], flows: dict, holdings: dict, rosters:
                         and sh > home.get(e["종목명"], ("", -1))[1]):
                     home[e["종목명"]] = (s["섹터"], sh)
         else:       # 해외 섹터 — 테마×시장 대응
-            for e in etfs:
+            for e in etfs + affs:
                 t, m = classify_etf(e["종목명"])
                 if sector_for(t, m) == s["섹터"] and e["종목명"] not in home:
                     home[e["종목명"]] = (s["섹터"], None)
 
-    by_name = {e["종목명"]: e for e in etfs}
+    by_name = {e["종목명"]: e for e in etfs + affs}
     summary, out = {}, []
     for s in targets:
         sec = s["섹터"]
@@ -1690,7 +1707,7 @@ def launch_niche_review(board: list[dict], flows: dict, holdings: dict, rosters:
         # 2) KODEX 공백 — 가장 가까운 KODEX 상품을 근거로 남긴다
         gaps = []
         for e in members:
-            if e["운용사"] == "KODEX":
+            if e["운용사"] == "KODEX" or e["종목명"] in aff_names:
                 continue
             best, best_k = None, ""
             # 해외는 같은 섹터 KODEX 상품하고만 잰다. 수익률 상관은 시장 전체가 같이
@@ -1705,7 +1722,13 @@ def launch_niche_review(board: list[dict], flows: dict, holdings: dict, rosters:
             same = NICHE_CORR_SAME if overseas else NICHE_SAME_AS_KODEX
             if best is None or best < same:
                 gaps.append((e, best, best_k))
-        summary[sec] = {"국면": stage_of.get(sec, ""), "상품": len(members), "공백": len(gaps)}
+        summary[sec] = {"국면": stage_of.get(sec, ""), "공백": len(gaps),
+                        "상품": sum(1 for m in members if m["종목명"] not in aff_names)}
+        # 계열 상품 비교 대상 — 해외는 KODEX와 같은 이유로 같은 섹터 안에서만 잰다
+        # 국내는 국내 계열 상품만 — 해외 혼합 상품은 KIS가 국내분만 줘 100%로 잡히므로
+        # (KoAct 글로벌AI메모리반도체액티브 = 하이닉스·삼성전자) 국내 상품과 겹침이 부풀려진다
+        aff_pool = [m for m in members if m["종목명"] in aff_names] if overseas else \
+            [a for a in domestic if a["종목명"] in aff_names]
         # 3) 묶기 — 가장 큰 상품을 대표로 세우고, 대표와 직접 겹치는 것만 붙인다.
         #    겹치는 것끼리 이어 붙이면(A~B, B~C → A~C) 사슬처럼 번져, 바이오 대형주
         #    TOP10과 기술이전 바이오가 한 묶음이 됐다(실측 9종).
@@ -1725,7 +1748,24 @@ def launch_niche_review(board: list[dict], flows: dict, holdings: dict, rosters:
             size = sum((g[0].get("순자산억") or 0) for g in group)
             f12 = sum(flow(g[0]) for g in group)
             rate = f12 / size if size > 0 else 0.0
-            if size >= GAP_MARKET_VIABLE and f12 > 0:
+            # 4) 계열 보유 — 묶음 안 어느 상품이든 KoAct와 사실상 같으면 그룹이 이미
+            #    그 테마에 있다. 상품 단위로만 거르면 겹침이 66%인 대표 하나만 남아
+            #    '규모 작음 보류'로 보여, 진짜 사유가 가려진다(실측: K바이오액티브).
+            aff_hit, aff_v = None, None
+            for g in group:
+                for a in aff_pool:
+                    if _niche_wrap(a["종목명"]) != _niche_wrap(g[0]["종목명"]):
+                        continue
+                    v = corr(g[0]["티커"], a["티커"]) if overseas else ov(g[0]["티커"], a["티커"])
+                    if v is not None and v >= (NICHE_CORR_SAME if overseas else NICHE_SAME_AS_KODEX) \
+                            and (aff_v is None or v > aff_v):
+                        aff_hit, aff_v = a, v
+            if aff_hit:
+                _how = (f"수익률 상관 {aff_v:.2f}" if overseas else f"구성 겹침 최대 {aff_v:.0f}%")
+                verdict, why = "계열 보유", (
+                    f"계열사 {AFFILIATE_BRANDS.get(aff_hit['운용사'], aff_hit['운용사'])}이 같은 테마를 "
+                    f"운용 중입니다 — {aff_hit['종목명']} {(aff_hit.get('순자산억') or 0):,.0f}억 · {_how}")
+            elif size >= GAP_MARKET_VIABLE and f12 > 0:
                 verdict, why = "출시 검토", (f"경쟁 {len(group)}종이 {size:,.0f}억을 모았고 "
                                              f"최근 {len(weeks)}주에도 {f12:+,.0f}억이 들어왔습니다")
             elif size >= NICHE_GROWTH_FLOOR and rate >= NICHE_GROWTH_RATE:
@@ -1746,8 +1786,10 @@ def launch_niche_review(board: list[dict], flows: dict, holdings: dict, rosters:
                 "상품": [{"종목명": g[0]["종목명"], "순자산억": g[0].get("순자산억") or 0,
                           "유입12주억": flow(g[0])} for g in group],
                 "최근접KODEX": near_txt,
+                "계열상품": aff_hit["종목명"] if aff_hit else "",
+                "계열순자산억": (aff_hit.get("순자산억") or 0) if aff_hit else 0,
             })
-    rank = {"출시 검토": 0, "관찰": 1, "보류": 2}
+    rank = {"출시 검토": 0, "관찰": 1, "계열 보유": 2, "보류": 3}
     out.sort(key=lambda x: (rank[x["판정"]], -x["유입12주억"] if x["판정"] == "출시 검토" else -x["시장규모억"]))
     return out, summary
 

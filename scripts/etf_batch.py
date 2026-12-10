@@ -145,10 +145,13 @@ def main():
             first_wk.setdefault(tk, week_label(wk))
 
     result = []
+    # 삼성 계열(KoAct) — 모니터링 대상은 아니지만 출시 후보 판정에서 '우리 라인업'으로
+    # 본다. 순자산·순유입·거래대금·구성종목만 받고 투자자별 수급(KIS 종목당 호출)은 뺀다.
+    affiliates = []
     for tk, series in by_tk.items():
         nm = latest_name.get(tk, "")
-        brand = brand_of(nm)
-        if not brand:                     # 모니터링 브랜드(점유율 상위 10개) 외는 제외
+        brand = brand_of(nm) or D.affiliate_of(nm)
+        if not brand:                     # 모니터링 브랜드(점유율 상위 10개)·계열 외는 제외
             continue
         theme, market = classify(nm)
         wk_rows, prev_sh = [], None
@@ -176,7 +179,7 @@ def main():
             r = series.get(wk)
             if r is not None and (aum := _num(r.get(AUM_FIELD))):
                 break
-        result.append({
+        (affiliates if D.affiliate_of(nm) else result).append({
             "종목명": nm, "티커": tk, "운용사": brand,
             "테마": theme, "기초시장": market,
             # 공시 기초지수명 — 대조군 선정에서 '무엇을 담는 상품인지'의 공식 근거.
@@ -272,7 +275,7 @@ def main():
     # 거래대금 — ④ 마케팅 후보의 제시 순서. 하루치는 대량 매매 한 건에 크게
     # 흔들리므로 최근 20거래일 평균을 쓴다(거래가 없던 날은 0으로 센다).
     last20 = valid_dates[-TRDVAL_DAYS:]
-    for e in result:
+    for e in result + affiliates:
         tv = trdval.get(e["티커"], {})
         e["거래대금20일억"] = (round(sum(tv.get(dd, 0) for dd in last20) / len(last20) / 1e8, 1)
                            if last20 else None)
@@ -288,7 +291,7 @@ def main():
     # 해외 자산 ETF는 빈 목록이 온다 — 그 종목은 수익률 상관으로 대신한다.
     if os.environ.get("KIS_APP_KEY") and os.environ.get("KIS_APP_SECRET"):
         hold, h_fail = {}, 0
-        for i, r in enumerate(result, 1):
+        for i, r in enumerate(result + affiliates, 1):
             try:
                 hold[r["티커"]] = [[c, n, w] for c, n, w in etf_components(r["티커"])]
             except Exception:
@@ -313,9 +316,11 @@ def main():
         "출처": "한국거래소 통계정보 (KRX Open API · ETF 일별매매정보) · "
               "투자자별 순매수는 한국투자증권 KIS Open API",
         "etfs": result,
+        "계열etfs": affiliates,
     }, ensure_ascii=False, indent=2))
     n_aum = sum(1 for r in result if r.get("순자산억"))
-    print(f"[완료] {OUT} — {len(result)}종 (KODEX {kodex_n} · 순자산 확보 {n_aum}종) · {len(weeks)}주")
+    print(f"[완료] {OUT} — {len(result)}종 (KODEX {kodex_n} · 순자산 확보 {n_aum}종) · {len(weeks)}주"
+          f" · 계열 {len(affiliates)}종")
 
 
 if __name__ == "__main__":

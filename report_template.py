@@ -363,6 +363,7 @@ def render_report(ctx: dict) -> str:
     # 05-C 신규 출시 후보 — 태동·확산 섹터에서 '경쟁사엔 있고 KODEX엔 없는' 세부 테마
     _go = ctx.get("niche_go") or []
     _watch = ctx.get("niche_watch") or []
+    _aff = ctx.get("niche_aff") or []
     _n_sec = len(ctx.get("niche_sectors") or {})
     chips = "".join(f"<span>{_esc(c)}</span>" for c in
                     ["추종 지수 존재 확인", "구성종목 선정", "분산요건 · 단일종목 상한", "보수 구조"])
@@ -400,6 +401,10 @@ def render_report(ctx: dict) -> str:
         + (" 관찰(규모는 되나 자금 유입 없음) — " + _esc(" · ".join(
             f'{w["가칭"].replace("KODEX ", "")}({w["섹터"]}) {w["시장규모억"]:,.0f}억'
             for w in _watch)) + "." if _watch else "")
+        + (" 계열 보유(삼성액티브자산운용 KoAct가 같은 테마 운용 — 겹침 70% 이상이면 제외) — "
+           + _esc(" · ".join(f'{a["가칭"].replace("KODEX ", "")}({a["섹터"]}) {a["시장규모억"]:,.0f}억 ↔ '
+                             f'{a["계열상품"]} {a["계열순자산억"]:,.0f}억' for a in _aff)) + "."
+           if _aff else "")
         + (f' 보류 {ctx.get("n_niche_hold", 0)}건(시장 규모 작음).' if ctx.get("n_niche_hold") else "")
         + '</p>')
 
