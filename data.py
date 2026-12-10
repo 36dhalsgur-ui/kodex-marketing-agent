@@ -1598,7 +1598,6 @@ def detect_marketing_events(banners: list[dict], videos: list[dict], posts: list
 
 # 실행 대상으로 올릴 판정 — 나머지는 화면에서 뺀다.
 # 판정 결과를 전부 늘어놓으면 선별한 의미가 없고 읽는 사람이 다시 골라야 한다.
-EMERGING_ACTIONABLE = ("착수", "선점 검토")
 # '시점 대기'는 뺐다 — 과열·쇠퇴 국면에 출시 준비를 시작하면 리드타임을 거쳐
 # 상장할 즈음엔 국면이 더 내려가 있다. 후보로 올리지 않고 제외 목록에 남긴다.
 GAP_ACTIONABLE = ("출시 검토", "선점 기회", "차별화 필요")
@@ -1615,11 +1614,6 @@ def split_actionable(rows: list[dict], actionable: tuple[str, ...]) -> tuple[lis
     return keep, " · ".join(f"{k} {v}" for k, v in cnt.most_common())
 
 
-# 태동기 착수 판정 기준 — 캠페인 예산은 한 번에 억 단위로 나간다. 틀린 착수의
-# 비용이 놓친 기회의 비용보다 크므로, 애매하면 올리지 않는 쪽으로 기울인다.
-EMERGING_MOM_STRONG = 8.0    # RS모멘텀 — 이 이상이면 '뚜렷하게 돌아서는 중'
-EMERGING_NEAR_CROSS = -3.0   # RS수준 — 0에 이만큼 근접하면 확산 전환 임박
-
 # 마케팅 집행 최소 규모(순자산, 억). 국면이 좋아도 상품이 작으면 회수가 안 된다.
 # 운용보수는 순자산에 비례한다. 국내 섹터 ETF 총보수는 대략 0.15~0.45%라
 # 순자산 1,000억이면 연 1.5~4.5억이고, 캠페인으로 50%를 키워도 증분은 연 1~2억이다.
@@ -1629,82 +1623,38 @@ AUM_MARKETABLE = 1000.0
 AUM_COMFORTABLE = 3000.0     # 이 이상이면 규모 제약 없음
 
 
-def emerging_launch_review(board: list[dict], is_marketed, aum_of=None) -> list[dict]:
-    """태동 섹터 중 '지금 착수할 만한 곳'을 판정한다.
+def expansion_marketing_candidates(board: list[dict], is_marketed, aum_of, tv_of):
+    """확산기 섹터 중 마케팅 후보. 반환: (후보 목록, 제외 {사유: [섹터]}).
 
-    태동기 전체를 나열하는 건 점검이 아니다 — 무엇을 해야 하는지 골라줘야 한다.
-    착수 근거는 성격이 다른 두 가지다:
+    필터는 둘뿐이다 — ① 국면이 확산기 ② KODEX 상품 순자산이 집행 하한 이상.
+    순서는 거래대금(20거래일 평균)이 큰 순.
 
-      전환 임박 : 모멘텀이 강하고 RS수준이 0에 근접 — 곧 확산기로 넘어간다.
-                 콘텐츠 제작에 리드타임이 걸리므로 넘어간 뒤 시작하면 늦다.
-      조용한 매집: 외국인·연기금이 사고 개인이 파는 구간 — 가격이 아직 움직이지
-                 않았을 때 수급이 먼저 도는 신호다(가격 지표엔 없는 정보).
-
-    둘 다 아니면 '관찰'로 남긴다. 상품이 없으면 애초에 밀 수가 없으므로
-    신규 출시 검토로 넘긴다.
+    태동기가 아니라 확산기인 이유: 마케팅이 바꿀 수 있는 건 '어느 브랜드를
+    사느냐'다. 태동기엔 그 테마를 사려는 투자자가 아직 없고, 확산기엔 테마를
+    정한 투자자가 KODEX와 경쟁 상품 사이에서 고르고 있다. 후보를 제안하는
+    단계라 조건을 더 얹지 않는다 — 집행 여부는 담당자가 예산에 맞춰 정한다.
     """
-    out = []
+    cands, dropped = [], {}
     for r in board:
-        if r.get("단계") != "태동기":
+        if r.get("단계") != "확산기":
             continue
         sec, kodex = r["섹터"], (r.get("KODEX") or "").strip()
-        mom, lvl = r.get("RS모멘텀"), r.get("RS수준")
-        big = (r.get("외국인13주억") or 0) + (r.get("연기금13주억") or 0)
-        indiv = r.get("개인13주억") or 0
-        aum = (aum_of(kodex) if (aum_of and kodex) else None)
-        row = {"섹터": sec, "kodex": kodex, "모멘텀": mom, "수준": lvl,
-               "큰손13주억": big, "개인13주억": indiv, "순자산억": aum}
-
         if not kodex:
-            row.update(판정="상품 없음", 우선순위=3,
-                       근거="해당 섹터 KODEX 상품 미보유 — 신규 출시 검토 대상")
-        elif is_marketed(kodex):
-            row.update(판정="집행 중", 우선순위=2, 근거="이미 마케팅 집행 중 — 착수 대상 아님")
-        elif mom is None or lvl is None:
-            row.update(판정="관찰", 우선순위=2, 근거="지표 산출 불가")
-        elif aum_of is not None and aum is None:
-            # 상품명은 있는데 순자산이 안 잡힌다 = 상장폐지·개명 가능성.
-            # 확인 안 된 것을 착수로 올리면 없는 상품을 밀라고 하는 셈이다.
-            row.update(판정="확인 필요", 우선순위=2,
-                       근거=f"'{kodex}' 순자산 조회 불가 — 상장폐지·개명 여부 확인 후 재판정")
-        elif aum is not None and aum < AUM_MARKETABLE:
-            # 국면 판정보다 앞선다 — 아무리 좋은 국면이어도 회수가 안 되면 집행 대상이 아니다
-            row.update(판정="규모 미달", 우선순위=2,
-                       근거=f"순자산 {aum:,.0f}억으로 집행 하한({AUM_MARKETABLE:,.0f}억) 미만 "
-                            f"— 국면은 유효하나 마케팅비 대비 회수가 어렵다")
-        else:
-            near = lvl >= EMERGING_NEAR_CROSS
-            strong = mom >= EMERGING_MOM_STRONG
-            quiet = big > 0 and indiv < 0          # 큰손 매수 · 개인 매도
-            if strong and near and big >= 0:
-                # 큰손 자금이 빠지는 중이면 가격만 오른 반등일 수 있다 — 착수로 올리지 않는다.
-                # 순자산은 카드 헤더에, '지금 착수'는 판정 라벨에 이미 있어 문장에서 뺀다.
-                row.update(판정="착수", 우선순위=0,
-                           근거=f"확산 전환 임박 — 모멘텀 {mom:+.1f}, 시장 대비 {lvl:+.1f}로 "
-                                f"평균선 회복 직전이고 외국인·연기금도 {big:+,}억으로 이탈이 없다")
-            elif strong and near:
-                row.update(판정="선점 검토", 우선순위=1,
-                           근거=f"모멘텀 {mom:+.1f}로 평균선 회복 직전이나 외국인·연기금이 "
-                                f"{big:+,}억 이탈 중 — 큰손 자금이 돌아설 때까지 소재만 준비")
-            elif quiet and strong:
-                row.update(판정="착수", 우선순위=0,
-                           # '가격보다 수급이 먼저 돌았다'는 앞머리 '조용한 매집'의 정의라
-                           # 되풀이고, 순자산은 카드 헤더에 이미 찍힌다.
-                           근거=f"조용한 매집 — 외국인·연기금 {big:+,}억 순매수, "
-                                f"개인 {indiv:+,}억 순매도")
-            elif quiet:
-                row.update(판정="선점 검토", 우선순위=1,
-                           근거=f"외국인·연기금 {big:+,}억 매집 중이나 모멘텀 {mom:+.1f}로 아직 약함")
-            elif strong:
-                row.update(판정="선점 검토", 우선순위=1,
-                           근거=f"모멘텀 {mom:+.1f}로 강하나 큰손 자금은 {big:+,}억 유출 "
-                                f"— 가격만 오른 반등일 수 있음")
-            else:
-                row.update(판정="관찰", 우선순위=2,
-                           근거=f"모멘텀 {mom:+.1f}·시장 대비 {lvl:+.1f} — 돌아서는 초입이라 아직 이름")
-        out.append(row)
-    out.sort(key=lambda x: (x["우선순위"], -(x["모멘텀"] if x["모멘텀"] is not None else -99)))
-    return out
+            dropped.setdefault("상품 없음", []).append(sec)
+            continue
+        aum = aum_of(kodex)
+        if aum is None:
+            # 상품명은 있는데 순자산이 안 잡힌다 = 상장폐지·개명 가능성
+            dropped.setdefault("순자산 조회 불가", []).append(sec)
+            continue
+        if aum < AUM_MARKETABLE:
+            dropped.setdefault("규모 미달", []).append(sec)
+            continue
+        cands.append({"섹터": sec, "kodex": kodex, "순자산억": aum,
+                      "거래대금억": tv_of(kodex), "집행중": bool(is_marketed(kodex)),
+                      "RS수준": r.get("RS수준"), "RS모멘텀": r.get("RS모멘텀")})
+    cands.sort(key=lambda c: -(c["거래대금억"] or 0))
+    return cands, dropped
 
 
 # 신규 출시 판정 기준 — 공백이라고 다 채울 일이 아니다. 출시 후 모을 수 있어야 한다.

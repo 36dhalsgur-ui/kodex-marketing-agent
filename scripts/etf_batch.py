@@ -65,6 +65,7 @@ def _num(v) -> float | None:
 
 
 AUM_FIELD = "INVSTASST_NETASST_TOTAMT"
+TRDVAL_DAYS = 20   # 거래대금 평균 구간(거래일)
 
 
 def repair_aum(snaps: dict[str, list[dict]]) -> dict[str, list[dict]]:
@@ -250,7 +251,7 @@ def main():
             days.append(d.strftime("%Y%m%d"))
         d -= timedelta(days=1)
     days.reverse()
-    closes, valid_dates = {}, []
+    closes, trdval, valid_dates = {}, {}, []
     for dd in days:
         try:
             rows = fetch(ETF_SVC, dd)
@@ -262,8 +263,19 @@ def main():
             if px:
                 closes.setdefault(r.get("ISU_CD", ""), {})[dd] = px
                 got += 1
+            tv = _num(r.get("ACC_TRDVAL"))
+            if tv:
+                trdval.setdefault(r.get("ISU_CD", ""), {})[dd] = tv
         if got > 100:                      # 휴장일은 행이 없거나 값이 비어 온다
             valid_dates.append(dd)
+
+    # 거래대금 — ④ 마케팅 후보의 제시 순서. 하루치는 대량 매매 한 건에 크게
+    # 흔들리므로 최근 20거래일 평균을 쓴다(거래가 없던 날은 0으로 센다).
+    last20 = valid_dates[-TRDVAL_DAYS:]
+    for e in result:
+        tv = trdval.get(e["티커"], {})
+        e["거래대금20일억"] = (round(sum(tv.get(dd, 0) for dd in last20) / len(last20) / 1e8, 1)
+                           if last20 else None)
     (ROOT / "data" / "etf_prices.json").write_text(json.dumps({
         "asof": date.today().isoformat(), "dates": valid_dates,
         "closes": {tk: [v.get(dd) for dd in valid_dates]

@@ -46,7 +46,7 @@ SECTORS = [
     {"name": "반도체",     "price": ("index", "KRX 반도체"), "roster": ("krx_index", "5044"), "kodex": "KODEX 반도체"},
     {"name": "은행",       "price": ("index", "KRX 은행"), "roster": ("krx_index", "5046"), "kodex": "KODEX 은행"},
     {"name": "자동차",     "price": ("index", "KRX 자동차"), "roster": ("krx_index", "5043"), "kodex": "KODEX 자동차"},
-    {"name": "헬스케어",   "price": ("index", "KRX 헬스케어"), "roster": ("krx_index", "5045"), "kodex": "KODEX 바이오·헬스케어"},
+    {"name": "헬스케어",   "price": ("index", "KRX 헬스케어"), "roster": ("krx_index", "5045"), "kodex": "KODEX 헬스케어"},  # KRX 헬스케어 추종 (KODEX 바이오는 FnGuide 바이오 지수)
     {"name": "에너지화학", "price": ("index", "KRX 에너지화학"), "roster": ("krx_index", "5048"), "kodex": "KODEX 에너지화학"},
     {"name": "철강",       "price": ("index", "KRX 철강"), "roster": ("krx_index", "5049"), "kodex": "KODEX 철강"},
     {"name": "방송통신",   "price": ("index", "KRX 방송통신"), "roster": ("krx_index", "5051"), "kodex": ""},

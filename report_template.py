@@ -331,34 +331,34 @@ def render_report(ctx: dict) -> str:
 
     rows_rev = "".join(_rev_row(r) for r in ctx["review"])
 
-    # 05-B 태동기
-    em = ctx.get("emerging")
-    em_html = ""
-    if em:
-        em_html = (
-            f'<div class="blk-label"><i class="blk-b">B</i> 태동기 섹터 마케팅 착수 — 아직 안 밀고 있는 상승 초입 섹터</div>'
-            f'<div class="emerge"><div class="em-main">'
-            f'<div class="em-sec">{_esc(em["섹터"])}<span class="em-badge">{_esc(em.get("배지", "태동기"))}</span></div>'
-            f'<div class="em-body">태동 국면 진입. <b>{_esc(em["kodex"])}</b> 보유 상품이 있으나 현재 마케팅 미집행 — '
-            f'확산 전환 전 인지도를 선점하는 착수 대상입니다.</div></div>'
-            f'<div class="em-side"><div class="es-k">경쟁사 참조</div>'
-            f'<div class="es-v">{_esc(em["peer_note"])}</div></div></div>')
-        # 1순위만 싣고 끝내면 나머지 태동 섹터가 검토되지 않는다 — 전체를 표로 덧붙인다
-        _ems = ctx.get("emerging_all") or []
-        if len(_ems) > 1:
-            _r = "".join(
-                f'<tr><td>{"<b>" if e["판정"] == "착수" else ""}{_esc(e["판정"])}'
-                f'{"</b>" if e["판정"] == "착수" else ""}</td>'
-                f'<td>{_esc(e["섹터"])}</td><td>{_esc(e["kodex"])}</td>'
-                f'<td>{_esc(e["근거"])}</td></tr>'
-                for e in _ems)
-            em_html += (
-                '<table class="mini"><thead><tr><th>판정</th><th>섹터</th>'
-                '<th>KODEX 상품</th><th>근거</th></tr></thead>'
-                f'<tbody>{_r}</tbody></table>'
-                '<p class="note">착수는 ① 순자산이 집행 하한을 넘고 ② 확산 전환이 임박했으며 '
-                '③ 외국인·연기금 자금이 빠지지 않는 섹터만 올린다. 하나라도 어긋나면 선점 검토로 '
-                '내려 소재만 준비한다. 규모 미달·관찰 섹터는 제외했다.</p>')
+    # 05-B 확산기 섹터 마케팅 후보 — 필터 둘(확산기·순자산 하한), 거래대금 순
+    _cands = ctx.get("expansion") or []
+    _hurdle = ctx.get("aum_hurdle") or 1000
+    _drop = " · ".join(f'{k} {len(v)}({"·".join(v)})'
+                       for k, v in (ctx.get("expansion_dropped") or {}).items())
+
+    def _tv(c):
+        v = c.get("거래대금억")
+        return f"{v:,.0f}억" if v is not None else "—"
+
+    em_html = (f'<div class="blk-label"><i class="blk-b">B</i> 확산기 섹터 마케팅 후보 — '
+               f'확산 {ctx.get("n_expanding", 0)}개 중 {len(_cands)}건 · 거래대금 순</div>')
+    if _cands:
+        _r = "".join(
+            f'<tr><td>{i}</td><td><b>{_esc(c["섹터"])}</b></td><td>{_esc(c["kodex"])}</td>'
+            f'<td class="num">{c["순자산억"]:,.0f}억</td><td class="num">{_tv(c)}</td>'
+            f'<td>{"집행 중" if c["집행중"] else ""}</td></tr>'
+            for i, c in enumerate(_cands, 1))
+        em_html += (
+            '<table class="mini"><thead><tr><th>순위</th><th>섹터</th><th>KODEX 상품</th>'
+            '<th>순자산</th><th>거래대금(일평균)</th><th>비고</th></tr></thead>'
+            f'<tbody>{_r}</tbody></table>')
+    else:
+        em_html += (f'<p class="note">확산기 섹터 중 KODEX 상품 순자산이 {_hurdle:,.0f}억을 '
+                    f'넘는 곳이 없습니다.</p>')
+    em_html += (f'<p class="note">후보는 ① 국면이 확산기이고 ② KODEX 상품 순자산이 {_hurdle:,.0f}억 '
+                f'이상인 섹터다. 거래대금은 최근 20거래일 평균이며, 몇 건을 집행할지는 예산에 맞춰 정한다.'
+                + (f' 제외 — {_esc(_drop)}.' if _drop else "") + '</p>')
 
     # 05-C 신규 출시 후보 — 검토 대상 전부를 상세 제안으로 (1건만 상세하면 나머지는 판단이 안 선다)
     _details = ctx.get("gap_details") or ([ctx["gap"]] if ctx.get("gap") else [])

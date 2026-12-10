@@ -953,8 +953,29 @@ def _aum_now(kodex_field: str):
     return tot if hit else None
 
 
-EMERGING_JUDGED = D.emerging_launch_review(BOARD, _marketed_now, _aum_now)
-EMERGING_GO, EMERGING_DROPPED = D.split_actionable(EMERGING_JUDGED, D.EMERGING_ACTIONABLE)
+_TV = {e["종목명"]: e.get("거래대금20일억")
+       for e in (D.load_etf_flows() or {}).get("etfs", [])}
+
+
+def _tv_now(kodex_field: str):
+    """섹터에 매핑된 KODEX 상품의 20거래일 평균 거래대금(억) 합. 없으면 None."""
+    tot, hit = 0.0, False
+    for nm in re.split(r"[·,/]", kodex_field or ""):
+        nm = nm.strip()
+        if not nm:
+            continue
+        key = D._norm_etf(nm if nm.startswith("KODEX") else f"KODEX {nm}")
+        for k, v in _TV.items():
+            if D._norm_etf(k) == key and v is not None:
+                tot += float(v); hit = True
+                break
+    return tot if hit else None
+
+
+# ④-B 확산기 섹터 마케팅 후보 — 홈 요약과 리포트가 같은 목록을 쓴다
+EXPANSION_CANDS, EXPANSION_DROPPED = D.expansion_marketing_candidates(
+    BOARD, _marketed_now, _aum_now, _tv_now)
+EXPANSION_NEW = [c for c in EXPANSION_CANDS if not c["집행중"]]   # 아직 안 밀고 있는 곳
 
 # ──────────────────────────────────────────────
 # 헤더 + 지수 스트립 (2줄)
@@ -1038,33 +1059,20 @@ with tab_home:
     # 바로 아래 시장 현황 스트립과 KPI 카드에 그대로 다시 나온다. 숫자 8개 중
     # 6개가 두 번째 등장이라 정작 고유한 정보(이번 주 액션)가 묻혔다.
     # 시장 숫자는 카드에 맡기고 여기서는 판단과 근거만 말한다.
-    _go_now = [e for e in EMERGING_GO if e["판정"] == "착수"]
-    _prep = [e for e in EMERGING_GO if e["판정"] == "선점 검토"]
-    _n1 = ", ".join(e["섹터"] for e in _go_now)
-    _n2 = ", ".join(e["섹터"] for e in _prep)
     _p = (f'이벤트 <b>{len(EVENTS_LIVE)}종</b>을 집행 중이고, ' if EVENTS_LIVE
           else "진행 중인 이벤트는 없고, ")
-
-    if _go_now:
-        # 근거는 '핵심 — 근거 문장들' 꼴이다. 앞머리(조용한 매집)만 쓰면 왜 그
-        # 섹터인지가 안 보이므로, 대시 뒤 첫 문장(실제 수치)까지 함께 싣는다.
-        _why = ""
-        if len(_go_now) == 1:
-            _parts = _go_now[0]["근거"].split("—", 1)
-            _kick = _parts[0].strip()
-            _fact = _parts[1].split(".")[0].strip() if len(_parts) > 1 else ""
-            _why = f' — {_kick}: {_fact}' if _fact else (f' — {_kick}' if _kick else "")
-        _line1 = f'{_p}이번 주 새로 착수할 곳은 <b>{_n1}</b>입니다{_why}.'
-        _line2 = (f'{_n2}{D._eun(_n2)[len(_n2):]} 소재만 준비하고 집행은 보류합니다.'
-                  if _prep else "")
-    elif _prep:
-        _line1 = f'{_p}착수 기준을 넘긴 섹터는 없습니다.'
-        _line2 = f'<b>{_n2}</b>{D._eun(_n2)[len(_n2):]} 소재만 준비하고 집행은 보류합니다.'
-    elif EMERGING_JUDGED:
-        _line1 = f'{_p}이번 주 새로 착수할 곳은 없습니다.'
-        _line2 = f'태동 {len(EMERGING_JUDGED)}개는 모두 기준에 못 미칩니다 ({EMERGING_DROPPED}).'
+    if EXPANSION_NEW:
+        _top = EXPANSION_NEW[0]
+        _names = ", ".join(c["섹터"] for c in EXPANSION_NEW)
+        _line1 = f'{_p}이번 주 마케팅 후보는 <b>{_names}</b>입니다.'
+        _line2 = (f'확산기이면서 KODEX 상품 순자산이 {D.AUM_MARKETABLE:,.0f}억을 넘는 섹터로, '
+                  f'거래대금 1위는 {_top["kodex"]}입니다.')
+    elif EXPANSION_CANDS:
+        _line1 = f'{_p}확산기 후보 섹터는 모두 이미 마케팅 중입니다.'
+        _line2 = ""
     else:
-        _line1 = f'{_p}태동 국면 섹터가 없어 새로 착수할 곳도 없습니다.'
+        _line1 = (f'{_p}확산기 섹터 중 KODEX 상품 순자산이 {D.AUM_MARKETABLE:,.0f}억을 넘는 곳이 없어 '
+                  f'새 마케팅 후보는 없습니다.')
         _line2 = ""
 
     # 배치가 실패해도 화면은 옛 데이터로 멀쩡해 보인다 — 날짜가 뒤처지면 알린다.
@@ -2705,26 +2713,8 @@ with tab_report:
         else:
             _row["reason"] = _sx.get("fallback") or "측정 불가"
         did_all.append(_row)
-    # 홈과 같은 판정을 쓴다 (탭 상단에서 한 번 계산)
-    _n_em = len(EMERGING_JUDGED)
-    emerging_all, _em_dropped = EMERGING_GO, EMERGING_DROPPED
-    _launch = [e for e in emerging_all if e["판정"] == "착수"]
-    _n_idle = len(_launch)
-    emerging = None
-    if _launch:
-        top = _launch[0]
-        emerging = {
-            "섹터": top["섹터"], "kodex": top["kodex"] or "KODEX 보유 상품",
-            "배지": f"착수 {len(_launch)}건" if len(_launch) > 1 else "착수 대상",
-            "peer_note": top["근거"] + f" · 경쟁 {len(D.ISSUERS) - 1}개 브랜드 모두 해당 섹터 캠페인 미집행.",
-        }
-    elif emerging_all:
-        top = emerging_all[0]
-        emerging = {
-            "섹터": top["섹터"], "kodex": top["kodex"] or "KODEX 보유 상품",
-            "배지": top["판정"],
-            "peer_note": top["근거"],
-        }
+    # B — 확산기 섹터 마케팅 후보. 홈과 같은 목록을 쓴다 (탭 상단에서 한 번 계산)
+    _n_exp = sum(1 for r in BOARD if r.get("단계") == "확산기")
     # 01 시장 국면은 국면 분포를 설명하는 문장이라 두 목록 모두 시그널 보드에서 뽑는다.
     # 예전에는 태동만 emerging_all(B섹션 '착수 판정을 통과한' 태동 섹터)을 써서, 착수
     # 대상이 없는 주에는 태동 섹터가 3개 있어도 "태동 국면은 없음"으로 찍혔다(10월 2주).
@@ -2839,9 +2829,10 @@ with tab_report:
         "flow_top": flow_top, "flow_kodex": flow_kodex,
         "did_all": did_all,
         "review": review, "review_read": review_read,
-        "emerging": emerging, "emerging_names": emerging_names, "expanding_names": expanding_names,
+        "emerging_names": emerging_names, "expanding_names": expanding_names,
+        "expansion": EXPANSION_CANDS, "expansion_dropped": EXPANSION_DROPPED,
+        "n_expanding": _n_exp, "aum_hurdle": D.AUM_MARKETABLE,
         "gap": gap_ctx, "gaps_all": gaps_all, "gap_details": gap_details,
-        "emerging_all": emerging_all,
         "search": rep_search,
     }
 
@@ -2920,83 +2911,62 @@ with tab_report:
     # ══════════ B · C ══════════
     b1, b2 = st.columns(2, gap="large")
     with b1:
-        sub_header("B", "태동기 섹터 마케팅 착수",
-                   f"태동 {_n_em}개 중 착수 {_n_idle}건 · 선점 검토 "
-                   f"{len(emerging_all) - _n_idle}건")
-        if emerging_all:
-            _VC = {"착수": ("#B0801F", "#FDF6E7"), "선점 검토": ("#2C63B5", "#EAF0FD"),
-                   "관찰": (MUTED, "#F2F4F7"), "집행 중": (MUTED, "#F2F4F7"),
-                   "규모 미달": (COOL, "#EAF0FD"), "확인 필요": (RED, "#FDECEB"),
-                   "상품 없음": (FAINT, "#F7F9FC")}
+        sub_header("B", "확산기 섹터 마케팅 후보",
+                   f"확산 {_n_exp}개 중 후보 {len(EXPANSION_CANDS)}건 · 거래대금 순")
+        _hurdle = D.AUM_MARKETABLE
+        _drop = " · ".join(f'{k} {len(v)}({"·".join(v)})' for k, v in EXPANSION_DROPPED.items())
+        if EXPANSION_CANDS:
             _rows = ""
-            for e in emerging_all:
-                _c, _bg = _VC.get(e["판정"], (MUTED, "#F2F4F7"))
+            for i, c in enumerate(EXPANSION_CANDS, 1):
+                _tv = (f' · 거래대금 일평균 {c["거래대금억"]:,.0f}억'
+                       if c.get("거래대금억") is not None else "")
+                _tag = (f'<span style="font-size:0.66rem;font-weight:800;color:{MUTED};'
+                        f'background:#F2F4F7;border-radius:20px;padding:2px 9px;'
+                        f'white-space:nowrap;">집행 중</span>' if c["집행중"] else "")
                 _rows += (
                     f'<div style="padding:9px 0;border-bottom:1px solid #F0F2F7;">'
-                    f'<div style="display:flex;align-items:center;gap:9px;">'
-                    f'<span style="font-size:0.66rem;font-weight:800;color:{_c};background:{_bg};'
-                    f'border-radius:20px;padding:3px 10px;white-space:nowrap;min-width:64px;'
-                    f'text-align:center;">{e["판정"]}</span>'
-                    f'<span style="flex:1;font-size:0.84rem;font-weight:700;color:{INK};">'
-                    f'{e["섹터"]}</span>'
-                    f'<span style="font-size:0.72rem;color:{FAINT};white-space:nowrap;">'
-                    f'{e["kodex"] or "상품 없음"}'
-                    + (f' · {e["순자산억"]:,.0f}억' if e.get("순자산억") else "")
-                    + '</span></div>'
-                    f'<div style="font-size:0.72rem;color:{MUTED};line-height:1.55;'
-                    f'margin-top:4px;padding-left:73px;">{e["근거"]}</div></div>')
+                    f'<div style="display:flex;align-items:center;gap:10px;">'
+                    f'<span style="font-size:0.74rem;font-weight:800;color:#B0801F;'
+                    f'background:#FDF6E7;border-radius:50%;width:22px;height:22px;'
+                    f'display:inline-flex;align-items:center;justify-content:center;">{i}</span>'
+                    f'<span style="font-size:0.86rem;font-weight:700;color:{INK};">{c["섹터"]}</span>'
+                    f'{_tag}<span style="flex:1;"></span>'
+                    f'<span style="font-size:0.74rem;color:{MUTED};white-space:nowrap;">{c["kodex"]}</span></div>'
+                    f'<div style="font-size:0.72rem;color:{FAINT};margin-top:3px;padding-left:32px;">'
+                    f'순자산 {c["순자산억"]:,.0f}억{_tv}</div></div>')
             st.markdown(
                 f'<div class="card" style="padding:6px 18px 12px;">{_rows}'
-                + (f'<div style="font-size:0.7rem;color:{FAINT};margin-top:8px;">'
-                   f'제외 {_n_em - len(emerging_all)}개 — {_em_dropped}</div>'
-                   if _em_dropped else "")
-                + '</div>',
-                unsafe_allow_html=True)
-            # 기준은 매번 읽을 것이 아니라 확인할 것 — 접어 둔다
-            _hurdle = D.AUM_MARKETABLE
-            with st.expander("착수 판정 기준"):
-                st.markdown(
-                    criteria_list(
-                        "착수 기준 — 셋 다 충족해야",
-                        [
-                            (f"순자산 {_hurdle:,.0f}억 이상",
-                             f"운용보수는 순자산에 비례합니다. 총보수 0.15~0.45%면 "
-                             f"{_hurdle:,.0f}억에서 연 {_hurdle*0.0015:.1f}~{_hurdle*0.0045:.1f}억이고, "
-                             f"캠페인으로 순자산을 50% 키워도 증분은 "
-                             f"연 {_hurdle*0.00075:.1f}~{_hurdle*0.00225:.1f}억입니다. "
-                             f"이보다 작으면 캠페인비를 회수하기 어렵습니다."),
-                            (f"확산 전환 임박 — RS모멘텀 {D.EMERGING_MOM_STRONG:.0f} 이상, "
-                             f"RS수준 {D.EMERGING_NEAR_CROSS:.0f} 이상",
-                             "RS수준이 0을 넘는 순간 확산기가 되므로 "
-                             f"{D.EMERGING_NEAR_CROSS:.0f}은 그 직전 구간입니다. "
-                             "콘텐츠 제작에 2~4주가 걸려, 확산기에 들어간 뒤 시작하면 "
-                             "수요가 가장 큰 시기를 놓칩니다."),
-                            ("외국인·연기금 13주 순매수가 마이너스가 아닐 것",
-                             "가격은 오르는데 기관 자금이 빠지는 구간은 되돌림일 수 있습니다. "
-                             "개인 매수만으로 오른 국면에 예산을 넣으면 캠페인 도중 국면이 꺾입니다."),
-                        ],
-                        footer=("하나라도 어긋나면 <b>선점 검토</b>로 내려 소재만 준비하고 "
-                                "집행은 보류합니다.<br>①이 안 되면 <b>규모 미달</b>, "
-                                "KODEX 상품이 없으면 <b>상품 없음</b>으로 분류해 "
-                                "신규 출시 검토로 넘깁니다."),
-                        intro=("먼저 — 두 지표가 무엇인가",
-                               f'섹터의 <b style="color:{INK};">상대강도(RS)</b> = 섹터지수 ÷ KRX300. '
-                               "시장보다 잘 가는지를 봅니다.<br>"
-                               f'<b style="color:{INK};">RS수준</b>은 그 RS가 26주 평균보다 몇 % '
-                               f'위인지입니다. <b style="color:{INK};">0을 넘으면 확산기</b>로 '
-                               "판정하므로, 0에 가까울수록 전환이 가깝습니다.<br>"
-                               f'<b style="color:{INK};">RS모멘텀</b>은 RS의 4주 평균이 12주 평균보다 '
-                               "몇 % 높은지입니다. 값이 클수록 상대강도가 "
-                               f'<b style="color:{INK};">빠르게 개선되는 중</b>이라는 뜻입니다.')),
-                    unsafe_allow_html=True)
+                + (f'<div style="font-size:0.7rem;color:{FAINT};margin-top:8px;">제외 — {_drop}</div>'
+                   if _drop else "")
+                + '</div>', unsafe_allow_html=True)
         else:
             st.markdown(
                 f'<div class="card"><div style="font-size:0.82rem;color:{MUTED};line-height:1.6;">'
-                + (f'태동 {_n_em}개 모두 착수 기준에 못 미칩니다 — {_em_dropped}.<br>'
-                   f'<span style="font-size:0.74rem;color:{FAINT};">'
-                   f'국면만으로는 부족하고 순자산 {D.AUM_MARKETABLE:,.0f}억 이상이어야 합니다.</span>'
-                   if _n_em else '이번 주 태동 국면 섹터가 없습니다.')
+                + (f'확산 {_n_exp}개 섹터 중 KODEX 상품 순자산이 {_hurdle:,.0f}억을 넘는 곳이 없습니다.'
+                   f'<br><span style="font-size:0.74rem;color:{FAINT};">제외 — {_drop}</span>'
+                   if _n_exp else '이번 주 확산 국면 섹터가 없습니다.')
                 + '</div></div>', unsafe_allow_html=True)
+        # 기준은 매번 읽을 것이 아니라 확인할 것 — 접어 둔다
+        with st.expander("후보 기준"):
+            st.markdown(
+                criteria_list(
+                    "후보 기준 — 둘 다 충족",
+                    [
+                        ("국면이 확산기",
+                         "마케팅이 바꿀 수 있는 건 '어느 브랜드를 사느냐'입니다. 태동기에는 그 테마를 "
+                         "사려는 투자자가 아직 없고, 확산기에는 테마를 정한 투자자가 KODEX와 경쟁 "
+                         "상품 사이에서 고르고 있습니다."),
+                        (f"KODEX 상품 순자산 {_hurdle:,.0f}억 이상",
+                         f"운용보수는 순자산에 비례합니다. 총보수 0.15~0.45%면 "
+                         f"{_hurdle:,.0f}억에서 연 {_hurdle*0.0015:.1f}~{_hurdle*0.0045:.1f}억이고, "
+                         f"캠페인으로 순자산을 50% 키워도 증분은 "
+                         f"연 {_hurdle*0.00075:.1f}~{_hurdle*0.00225:.1f}억입니다. "
+                         f"이보다 작으면 캠페인비를 회수하기 어렵습니다."),
+                    ],
+                    footer=("순서는 KODEX 상품의 최근 20거래일 평균 거래대금이 큰 순입니다. "
+                            "후보를 제안하는 단계라 조건을 더 얹지 않고, 몇 건을 집행할지는 "
+                            "예산에 맞춰 정합니다. 이미 마케팅 중인 상품은 <b>집행 중</b>으로 표시합니다.")),
+                unsafe_allow_html=True)
     with b2:
         sub_header("C", "신규 ETF 출시 후보",
                    f"공백 {_n_gap}건 중 검토 가치 {len(gap_details)}건 · 상세 제안")
