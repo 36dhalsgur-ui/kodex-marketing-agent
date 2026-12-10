@@ -360,41 +360,48 @@ def render_report(ctx: dict) -> str:
                 f'이상인 섹터다. 거래대금은 최근 20거래일 평균이며, 몇 건을 집행할지는 예산에 맞춰 정한다.'
                 + (f' 제외 — {_esc(_drop)}.' if _drop else "") + '</p>')
 
-    # 05-C 신규 출시 후보 — 검토 대상 전부를 상세 제안으로 (1건만 상세하면 나머지는 판단이 안 선다)
-    _details = ctx.get("gap_details") or ([ctx["gap"]] if ctx.get("gap") else [])
-    gap_html = ""
-    if _details:
-        chips = "".join(f"<span>{_esc(c)}</span>" for c in
-                        ["추종 지수 존재 확인", "구성종목 선정", "분산요건 · 단일종목 상한", "환헤지 · 보수 구조"])
-        gap_html = (f'<div class="blk-label" style="margin-top:20px;"><i class="blk-c">C</i> '
-                    f'신규 ETF 출시 후보 — 검토 대상 {len(_details)}건 상세</div>')
-        for gp in _details:
-            _mk = f'{gp["시장규모억"]:,.0f}억' if gp.get("시장규모억") else "—"
-            _lead = (f'{gp["1위"]} {gp["점유율"]:.0%}'
-                     if gp.get("1위") and gp.get("점유율") else _esc(gp["유형요약"]))
-            gap_html += (
-                f'<div class="proposal"><div class="prop-head"><div>'
-                f'<div class="prop-kicker">신규 상품 후보 · 상세 제안</div>'
-                f'<div class="prop-name">{_esc(gp["가칭"])} <em>(가칭)</em></div></div>'
-                f'<div class="prop-timing">출시 판정 <b>{_esc(gp["타이밍"])}</b><br>'
-                f'{_esc(gp["타이밍설명"])}</div></div>'
-                f'<div class="prop-grid">'
-                f'<div class="prop-cell"><div class="pc-k">시장 규모</div>'
-                f'<div class="pc-v">{_mk}</div>'
-                f'<div class="pc-d">경쟁 {gp["경쟁사수"]}종이 그 테마에서 모은 순자산 합계</div></div>'
-                f'<div class="prop-cell"><div class="pc-k">경쟁 구도</div>'
-                f'<div class="pc-v">{_esc(_lead)}</div>'
-                f'<div class="pc-d">{_esc(gp["유형요약"])} · '
-                f'{_esc(" / ".join(gp.get("경쟁상품", [])[:3]))}</div></div>'
-                f'<div class="prop-cell"><div class="pc-k">시장 신호</div>'
-                f'<div class="pc-v">{_esc(gp["테마"])} 국면 {_esc(gp["국면"] or "미상")}</div>'
-                f'<div class="pc-d">{_esc(gp["신호설명"])}</div></div></div>'
-                f'<div class="prop-angle"><b>차별화 각도 —</b> {_esc(gp["차별화"])}</div>'
-                f'<div class="prop-verify"><span class="pv-label">담당자 검증 필요</span>{chips}</div></div>')
-        gap_html += ('<p class="note">시장 규모 = 그 테마에서 경쟁사가 실제로 모은 순자산 합계. '
-                     '시장 규모가 작으면 시장성이 부족하다고 판단해 제외한다. 선발이 1~2곳뿐인 '
-                     '테마는 규모만으로 판단할 수 없어 따로 가른다 — 이미 돈이 모였으면 선점 기회, '
-                     '그렇지 않으면 시장 미검증. 경쟁사가 한 곳도 없는 테마는 탐지되지 않는다.</p>')
+    # 05-C 신규 출시 후보 — 태동·확산 섹터에서 '경쟁사엔 있고 KODEX엔 없는' 세부 테마
+    _go = ctx.get("niche_go") or []
+    _watch = ctx.get("niche_watch") or []
+    _n_sec = len(ctx.get("niche_sectors") or {})
+    chips = "".join(f"<span>{_esc(c)}</span>" for c in
+                    ["추종 지수 존재 확인", "구성종목 선정", "분산요건 · 단일종목 상한", "보수 구조"])
+    gap_html = (f'<div class="blk-label" style="margin-top:20px;"><i class="blk-c">C</i> '
+                f'신규 ETF 출시 후보 — 태동·확산 {_n_sec}개 섹터 · KODEX에 없는 세부 테마 '
+                f'{ctx.get("n_niche", 0)}건 중 출시 검토 {len(_go)}건</div>')
+    for gp in _go:
+        _near = gp["최근접KODEX"].split(" · ") if gp.get("최근접KODEX") else ["없음", "—"]
+        _rate = f' (규모의 {gp["유입률"]:.0%})' if gp["유입12주억"] > 0 else ""
+        gap_html += (
+            f'<div class="proposal"><div class="prop-head"><div>'
+            f'<div class="prop-kicker">{_esc(gp["섹터"])} · {_esc(gp["국면"])}</div>'
+            f'<div class="prop-name">{_esc(gp["가칭"])} <em>(가칭)</em></div></div>'
+            f'<div class="prop-timing">출시 판정 <b>{_esc(gp["판정"])}</b><br>'
+            f'{_esc(gp["근거"])}</div></div>'
+            f'<div class="prop-grid">'
+            f'<div class="prop-cell"><div class="pc-k">시장 규모</div>'
+            f'<div class="pc-v">{gp["시장규모억"]:,.0f}억</div>'
+            f'<div class="pc-d">경쟁 {len(gp["상품"])}종이 모은 순자산 합계</div></div>'
+            f'<div class="prop-cell"><div class="pc-k">최근 12주 순유입</div>'
+            f'<div class="pc-v">{gp["유입12주억"]:+,.0f}억</div>'
+            f'<div class="pc-d">지금도 돈이 들어오는가{_esc(_rate)}</div></div>'
+            f'<div class="prop-cell"><div class="pc-k">가장 가까운 KODEX</div>'
+            f'<div class="pc-v">{_esc(_near[1] if len(_near) > 1 else "—")}</div>'
+            f'<div class="pc-d">{_esc(_near[0])}</div></div></div>'
+            f'<div class="prop-angle"><b>경쟁 상품 —</b> '
+            + _esc(" / ".join(f'{x["종목명"]} {x["순자산억"]:,.0f}억' for x in gp["상품"][:5]))
+            + f'</div><div class="prop-verify"><span class="pv-label">담당자 검증 필요</span>{chips}</div></div>')
+    if not _go:
+        gap_html += '<p class="note">이번 주는 출시 기준을 넘는 세부 테마가 없다.</p>'
+    gap_html += (
+        '<p class="note">태동·확산 섹터의 경쟁 상품 중 KODEX 어느 상품과도 구성종목이 70% 이상 '
+        '겹치지 않는 것을 세부 테마로 묶고, 시장 규모 3,000억 이상 + 최근 12주 순유입 플러스'
+        '(또는 1,000억 이상 + 12주 순유입이 규모의 30% 이상)인 곳만 올린다.'
+        + (" 관찰(규모는 되나 자금 유입 없음) — " + _esc(" · ".join(
+            f'{w["가칭"].replace("KODEX ", "")}({w["섹터"]}) {w["시장규모억"]:,.0f}억'
+            for w in _watch)) + "." if _watch else "")
+        + (f' 보류 {ctx.get("n_niche_hold", 0)}건(시장 규모 작음).' if ctx.get("n_niche_hold") else "")
+        + '</p>')
 
     return f"""<!doctype html><html lang="ko"><head><meta charset="utf-8">
 <title>KODEX 주간 마케팅 리포트 — {_esc(ctx['week'])}</title>

@@ -24,8 +24,8 @@ import report_template as RT
 # 앱 전체가 죽는다 — 필수 속성 누락 시 강제 재로드로 자가 복구한다.
 _REQUIRED_ATTRS = (
     "kodex_etfs", "control_group", "did_series", "did_score", "detect_marketing_events", "classify_marketing_events",
-    "load_etf_flows", "real_netbuy_frame", "lineup_gaps", "classify_etf", "etf_brand_of",
-    "review_current_marketing", "gap_competitors", "etf_product_type", "build_recommendations",
+    "load_etf_flows", "real_netbuy_frame", "launch_niche_review", "classify_etf", "etf_brand_of",
+    "review_current_marketing", "expansion_marketing_candidates", "etf_product_type", "build_recommendations",
     "fetch_regulations", "fetch_regulation_news", "REG_RELEVANT", "REG_EXCLUDE",
     "fetch_laws", "LAW_TARGETS",
     "build_insights", "fetch_youtube", "fetch_datalab", "fetch_weekly_market", "fetch_news_mentions",
@@ -650,6 +650,19 @@ def _mtime(name: str) -> float:
     """배치 산출 JSON의 수정 시각 — 캐시 키로 써서 파일이 바뀌면 자동 무효화."""
     p = Path(__file__).parent / "data" / name
     return p.stat().st_mtime if p.exists() else 0.0
+
+
+@st.cache_data
+def load_launch_niches(*mtimes: float):
+    """④-C 신규 ETF 출시 후보 — 배치 산출 4종(자금·국면·구성종목·시세)이 바뀌면 다시 계산."""
+    root = Path(__file__).parent / "data"
+    try:
+        board = json.loads((root / "signal_board.json").read_text()).get("board", [])
+        rosters = json.loads((root / "sector_universe.json").read_text()).get("sectors", [])
+    except Exception:
+        return [], {}
+    flows = D.load_etf_flows() or {}
+    return D.launch_niche_review(board, flows, D._holdings(), rosters, D._price_returns())
 
 
 @st.cache_data
@@ -2721,103 +2734,14 @@ with tab_report:
     emerging_names = ", ".join(r["섹터"] for r in rep_board if r.get("단계") == "태동기")
     expanding_names = ", ".join(r["섹터"] for r in rep_board if r.get("단계") == "확산기")
 
-    # 신규 ETF 출시 후보 (라인업 공백 1순위) — B가 "있는 상품을 밀까"라면
-    # 여기는 "없는 상품을 만들까". 공백은 KODEX 미보유 테마라 B와 겹치지 않는다.
-    # 라인업 공백은 신규 상장이 있어야 바뀌는 지표라 주 단위로는 잘 안 움직인다.
-    # 화면에 기준을 밝히지 않으면 "갱신이 안 된다"로 오해된다.
-    gaps = D.lineup_gaps() if hasattr(D, "lineup_gaps") else []
-    # 기준 날짜는 배치가 적어둔 asof를 쓴다. 예전에는 etf_names.json의 파일 수정
-    # 시각을 썼는데, 배포 서버에선 그게 체크아웃 시각이라 7월에 멈춘 명단에 최근
-    # 날짜가 찍혔다 — '기준을 밝혀 오해를 막는다'는 의도와 정반대로 동작했다.
-    try:
-        _gap_basis = (len(D._etf_names()),
-                      json.loads((Path(__file__).parent / "data" / "etf_flows.json")
-                                 .read_text()).get("asof", ""))
-    except Exception:
-        _gap_basis = (0, "")
-    def _gap_detail(g: dict, judged: dict | None = None) -> dict:
-        """공백 하나를 '상세 제안' 수준으로 확장 — 가칭·경쟁 구도·차별화 각도.
-        1순위에만 붙이던 것을 검토 대상 전체에 적용한다."""
-        _peers = D.gap_competitors(g["테마"], g["시장"]) if hasattr(D, "gap_competitors") else []
-        _types = _C(D.etf_product_type(p) for p in _peers) if _peers else {}
-        _dom = max(_types, key=_types.get) if _types else "지수추종"
-        _all_same = len(_types) == 1
-        # 국면은 판정이 쓴 값을 그대로 받는다. 여기서 테마 이름으로 다시 찾으면
-        # 시장이 빠져 '글로벌' 테마에 국내 섹터 국면이 붙는다(판정과 카드가 어긋남).
-        _stage = (judged or {}).get("국면", "")
-        _basis = (judged or {}).get("국면근거", "")
-        _srch = rep_search.get(g["테마"]) or rep_search.get(
-            "AI반도체" if g["테마"] == "반도체" else "", None)
-        j = judged or {}
-        _share, _top = j.get("점유율"), j.get("1위", "")
-        # 차별화 각도 — 판정 하나로만 갈리면 후보끼리 같은 문장이 나온다(실측:
-        # 5건 중 4건이 두 문장으로 수렴). 경쟁이 무엇에 쏠려 있는지(_dom)와
-        # 검색 수요(_srch)를 함께 보고 '무엇으로 갈라설지'를 정한다.
-        # 경쟁이 몰린 유형의 반대편이 곧 비어 있는 칸이다.
-        _open = {"액티브": "지수추종", "지수추종": "액티브·커버드콜",
-                 "커버드콜": "지수추종·액티브",
-                 "집중(TOP)": "분산형"}.get(_dom, "다른 운용 방식")
-
-        def _ro(w):
-            """(으)로 — 받침이 없거나 ㄹ이면 '로'. '커버드콜으로'가 나오던 것을 막는다."""
-            c = ord(w[-1]) if w else 0
-            if 0xAC00 <= c <= 0xD7A3:
-                j = (c - 0xAC00) % 28
-                return "로" if j in (0, 8) else "으로"
-            return "로"
-        if j.get("판정") == "차별화 필요" and _share:
-            # 점유율은 판정 근거가 이미 말한다 — 여기서는 '어떻게 갈라설지'만
-            _angle = f'경쟁이 {_dom}에 몰려 있어 {_open}{_ro(_open)} 빈 칸을 노릴 수 있습니다. '
-        elif _all_same:
-            _angle = (f'{g["경쟁사수"]}종이 모두 {_dom}이라 {_open}{_ro(_open)} 다른 수요를 '
-                      f'가져올 수 있습니다. ')
-        else:
-            _angle = f'경쟁이 {_dom} 중심이라 {_open}{_ro(_open)} 빈틈을 노릴 수 있습니다. '
-        # 검색 수요가 뚜렷하면 국면과 무관하게 소재 가치가 있다 — 그 사실을 덧붙인다
-        if _srch is not None and _srch >= 20:
-            _angle += f'검색이 {_srch:+.0f}%로 뜨고 있어 소재 준비는 지금 해둘 만합니다. '
-        return {
-            "테마": g["테마"], "시장": g["시장"], "경쟁사수": g["경쟁사수"], "경쟁상품": _peers,
-            "가칭": f'KODEX {g["시장"]}{g["테마"]}'.replace("한국", ""),
-            "유형요약": (f'{g["경쟁사수"]}종 모두 {_dom}' if _all_same
-                      else f'{_dom} 중심 {g["경쟁사수"]}종'),
-            "국면": _stage,
-            # 어느 섹터의 국면인지 밝힌다 — 해외 테마가 국내 국면으로 판정되던 문제를
-            # 화면에서 바로 확인할 수 있어야 한다
-            "신호설명": (f'검색 {_srch:+.1f}%' if _srch is not None else "검색 신호 없음")
-                        + (f' · {_basis} 기준' if _stage else " · 대응 섹터 없음"),
-            "기준": f"전체 ETF {_gap_basis[0]:,}종 · {_gap_basis[1]} 수집" if _gap_basis[0] else "",
-            "공백수": len(gaps),
-            "타이밍": j.get("판정") or ("대기" if _stage in ("과열기", "쇠퇴기") else "검토"),
-            "타이밍설명": j.get("근거") or (
-                "국면이 고점·쇠퇴 구간이라 지금 준비를 시작해도 늦습니다"
-                if _stage in ("과열기", "쇠퇴기") else "국면을 확인한 뒤 출시 시점을 판단합니다"),
-            "시장규모억": j.get("시장규모억"), "1위": _top, "점유율": _share,
-            # 면책 문구는 후보마다 같은 말이라 문장에서 빼고 섹션 하단에 한 번만 둔다
-            "차별화": _angle.rstrip(),
-        }
-
-    gap_ctx = _gap_detail(gaps[0]) if gaps else None
-
-    # 공백이라고 다 채울 일이 아니다 — 출시 후 모을 수 있는지 판정한다
-    _gap_aum = dict(_AUM)
-    try:
-        _gap_aum.update(json.loads(
-            (Path(__file__).parent / "data" / "etf_flows.json").read_text()
-        ).get("공백경쟁사순자산", {}))
-    except Exception:
-        pass
-    _stage_of = {r["섹터"]: r.get("단계", "") for r in rep_board}
-    _gap_judged = D.gap_launch_review(gaps, lambda sector: _stage_of.get(sector, ""),
-                                      lambda n: _gap_aum.get(n), limit=len(gaps))
-    _n_gap = len(_gap_judged)
-    gaps_all, _gap_dropped = D.split_actionable(_gap_judged, D.GAP_ACTIONABLE)
-    # 검토 대상은 전부 상세 제안 포맷으로 — 1건만 상세하면 나머지는 판단이 안 선다
-    _by_key = {(g["테마"], g["시장"]): g for g in gaps}
-    gap_details = [_gap_detail(_by_key[(j["테마"], j["시장"])], j)
-                   for j in gaps_all if (j["테마"], j["시장"]) in _by_key]
-    if gap_details:
-        gap_ctx = gap_details[0]
+    # 신규 ETF 출시 후보 — 태동·확산 섹터에서 '경쟁사엔 있고 KODEX엔 없는' 세부 테마.
+    # B가 "있는 상품을 밀까"라면 여기는 "없는 상품을 만들까".
+    niche_all, niche_sectors = load_launch_niches(
+        _mtime("etf_flows.json"), _mtime("signal_board.json"),
+        _mtime("etf_holdings.json"), _mtime("etf_prices.json"))
+    niche_go = [n for n in niche_all if n["판정"] == "출시 검토"]
+    niche_watch = [n for n in niche_all if n["판정"] == "관찰"]
+    niche_hold = [n for n in niche_all if n["판정"] == "보류"]
 
     ctx = {
         "week": report_week, "asof": _sb_all.get("asof", ""), "issued": dt.date.today().isoformat(),
@@ -2832,7 +2756,8 @@ with tab_report:
         "emerging_names": emerging_names, "expanding_names": expanding_names,
         "expansion": EXPANSION_CANDS, "expansion_dropped": EXPANSION_DROPPED,
         "n_expanding": _n_exp, "aum_hurdle": D.AUM_MARKETABLE,
-        "gap": gap_ctx, "gaps_all": gaps_all, "gap_details": gap_details,
+        "niche_go": niche_go, "niche_watch": niche_watch, "n_niche": len(niche_all),
+        "n_niche_hold": len(niche_hold), "niche_sectors": niche_sectors,
         "search": rep_search,
     }
 
@@ -2968,123 +2893,88 @@ with tab_report:
                             "예산에 맞춰 정합니다. 이미 마케팅 중인 상품은 <b>집행 중</b>으로 표시합니다.")),
                 unsafe_allow_html=True)
     with b2:
+        _n_tsec = len(niche_sectors)
         sub_header("C", "신규 ETF 출시 후보",
-                   f"공백 {_n_gap}건 중 검토 가치 {len(gap_details)}건 · 상세 제안")
-        if gap_details:
-            _GC = {"출시 검토": ("#B0801F", "#FDF6E7"), "선점 기회": ("#1E7A55", "#EAF7EF"),
-                   "국면 부적합": ("#7A8595", "#F2F4F7"), "차별화 필요": ("#6E4CA6", "#F3EFFA")}
+                   f"태동·확산 {_n_tsec}개 섹터 · KODEX에 없는 세부 테마 {len(niche_all)}건 중 "
+                   f"출시 검토 {len(niche_go)}건")
 
-            def _gap_card(d: dict) -> str:
-                _c, _bg = _GC.get(d["타이밍"], (MUTED, "#F2F4F7"))
-                _mk = f'{d["시장규모억"]:,.0f}억' if d.get("시장규모억") else "—"
-                _lead = (f'{d["1위"]} {d["점유율"]:.0%}'
-                         if d.get("1위") and d.get("점유율") else "—")
-                return (
-                    f'<div class="card" style="padding:14px 18px;margin-bottom:12px;'
-                    f'border-left:3px solid {_c};">'
-                    # 제목 — 가칭 상품명이 제안의 얼굴
-                    f'<div style="display:flex;align-items:baseline;gap:9px;flex-wrap:wrap;">'
-                    f'<span style="font-size:0.62rem;font-weight:800;color:{FAINT};'
-                    f'letter-spacing:.1em;">신규 상품 후보</span>'
-                    f'<span style="font-size:1rem;font-weight:800;color:{INK};">'
-                    f'{d["가칭"]}<span style="font-size:0.72rem;color:{FAINT};'
-                    f'font-weight:600;"> (가칭)</span></span>'
-                    f'<span style="margin-left:auto;font-size:0.66rem;font-weight:800;'
-                    f'color:{_c};background:{_bg};border-radius:20px;padding:3px 10px;'
-                    f'white-space:nowrap;">{d["타이밍"]}</span></div>'
-                    # 근거 3칸 — 시장 / 경쟁 / 신호
-                    f'<div style="display:flex;gap:20px;flex-wrap:wrap;margin-top:11px;'
-                    f'padding:10px 0;border-top:1px solid {LINE};border-bottom:1px solid {LINE};">'
-                    f'<div style="flex:1;min-width:120px;">'
-                    f'<div style="font-size:0.64rem;color:{FAINT};font-weight:700;">시장 규모</div>'
-                    f'<div style="font-size:0.86rem;font-weight:800;color:{INK};margin-top:2px;">'
-                    f'{_mk}</div>'
-                    f'<div style="font-size:0.68rem;color:{MUTED};">경쟁 {d["경쟁사수"]}종이 모은 순자산</div></div>'
-                    f'<div style="flex:1;min-width:120px;">'
-                    f'<div style="font-size:0.64rem;color:{FAINT};font-weight:700;">경쟁 구도</div>'
-                    f'<div style="font-size:0.86rem;font-weight:800;color:{INK};margin-top:2px;">'
-                    f'{_lead}</div>'
-                    f'<div style="font-size:0.68rem;color:{MUTED};">{d["유형요약"]}</div></div>'
-                    f'<div style="flex:1;min-width:120px;">'
-                    f'<div style="font-size:0.64rem;color:{FAINT};font-weight:700;">시장 신호</div>'
-                    f'<div style="font-size:0.86rem;font-weight:800;color:{INK};margin-top:2px;">'
-                    f'{d["국면"] or "국면 미상"}</div>'
-                    f'<div style="font-size:0.68rem;color:{MUTED};">{d["신호설명"]}</div></div></div>'
-                    # 판정 근거와 차별화 각도를 한 줄로 합친다 — 둘 다 '왜 이 후보인가'라
-                    # 나눠 두면 같은 자리를 두 번 읽게 된다.
-                    # 판정 라벨은 상단 배지에 이미 있어 문장 앞머리에서 뺀다.
-                    f'<div style="font-size:0.76rem;color:{MUTED};line-height:1.6;margin-top:10px;">'
-                    f'<b style="color:{INK};">차별화 각도</b> — '
-                    f'{d["타이밍설명"].rstrip(". ")}. {d["차별화"]}</div>'
-                    + (f'<div style="font-size:0.68rem;color:{FAINT};margin-top:8px;">'
-                       f'경쟁 상품 · {" / ".join(d["경쟁상품"][:4])}</div>'
-                       if d.get("경쟁상품") else "")
-                    + '</div>')
+        def _niche_card(d: dict) -> str:
+            _c, _bg = "#B0801F", "#FDF6E7"
+            _rate = f' · 규모의 {d["유입률"]:.0%}' if d["유입12주억"] > 0 else ""
+            _near = d["최근접KODEX"].split(" · ") if d["최근접KODEX"] else ["없음", ""]
+            _peers = " / ".join(f'{x["종목명"]} {x["순자산억"]:,.0f}억' for x in d["상품"][:4])
 
-            # 1순위만 펼치고 나머지는 접는다 — 넷을 다 펼치면 다시 혼잡해진다
-            st.markdown(_gap_card(gap_details[0]), unsafe_allow_html=True)
-            if len(gap_details) > 1:
-                _rest = gap_details[1:]
-                with st.expander(f"더보기 {len(_rest)}건"):
-                    for d in _rest:
-                        st.markdown(_gap_card(d), unsafe_allow_html=True)
-            # 문턱에 조금 못 미친 건은 이름과 규모까지 한 줄로 남긴다 — 86억 차이로
-            # 통째로 사라지면 담당자가 다시 볼 기회 자체가 없어진다.
-            _near = sorted((j for j in _gap_judged if j.get("판정") == "규모 경계"),
-                           key=lambda j: -(j.get("시장규모억") or 0))
-            st.markdown(
-                f'<div style="font-size:0.72rem;color:{FAINT};margin-top:6px;">'
-                + (f'제외 {_n_gap - len(gap_details)}건 — {_gap_dropped}<br>'
-                   if _gap_dropped else "")
-                + (f'규모 경계 {len(_near)}건 — '
-                   + " · ".join(f'{j["시장"]} {j["테마"]} {(j["시장규모억"] or 0):,.0f}억'
-                                for j in _near[:4])
-                   + f' (문턱 {D.GAP_MARKET_VIABLE:,.0f}억)<br>'
-                   if _near else "")
-                + f'추종 지수 존재 여부와 구성종목은 담당자 검증이 필요합니다</div>',
-                unsafe_allow_html=True)
-            with st.expander("출시 판정 기준"):
-                st.markdown(
-                    criteria_list(
-                        "출시 검토 기준 — 셋 다 충족해야",
-                        [
-                            (f"시장 규모 {D.GAP_MARKET_VIABLE:,.0f}억 이상",
-                             "그 테마의 경쟁사 ETF 순자산을 모두 더한 값으로, 시장에 실제로 모인 "
-                             f"돈입니다. 경쟁사 전체가 {D.GAP_MARKET_VIABLE:,.0f}억을 못 모았다면 "
-                             "후발로 진입해 확보할 몫은 그보다 작아 상장·운용 고정비를 "
-                             "감당하기 어렵습니다. 후발이 실제로 가져간 몫은 시장의 약 20%로 "
-                             "규모와 무관하게 일정했고(경쟁 3종 이상 49개 테마 실측), 그러면 "
-                             f"{D.GAP_MARKET_VIABLE:,.0f}억은 후발 몫 600억 — 전체 ETF 순자산 "
-                             "중앙값(598억) 수준입니다. 국면과 무관하게 같은 기준을 씁니다.<br>"
-                             f"문턱의 {D.GAP_MARKET_NEAR:.0%}~100% 구간은 <b>규모 경계</b>로 "
-                             "따로 남깁니다 — 몇십억 차이로 화면에서 통째로 사라지면 다시 볼 "
-                             "기회가 없어집니다."),
-                            (f"1위 점유율 {D.GAP_DOMINANCE:.0%} 미만",
-                             "ETF는 거래량이 많을수록 호가 스프레드가 좁아지고, 그것이 다시 "
-                             "거래량을 부릅니다. 선발이 과반을 넘긴 시장에서는 같은 지수를 "
-                             "추종하는 후발 상품이 점유율을 가져오기 어렵습니다."),
-                            ("국면이 과열기·쇠퇴기가 아닐 것",
-                             "지수 산출과 상장 승인에 수개월이 걸립니다. 이미 과열·쇠퇴 국면인 "
-                             "테마는 상장 시점에 수요가 빠진 뒤일 가능성이 커, 규모가 크더라도 "
-                             "후보에서 뺍니다. 반대로 태동기는 관심이 다시 붙기 시작한 구간이라 "
-                             "몇 달 뒤 상장 시점과 맞물립니다 — 같은 판정 안에서 먼저 놓습니다."),
-                        ],
-                        footer=("선발이 <b>1~2곳뿐</b>인 테마는 규모만으로 판단할 수 없습니다. "
-                                "아직 아무도 못 키운 시장인지, 이제 열리는 시장인지가 갈리기 "
-                                "때문입니다 — 이미 돈이 모였으면 <b>선점 기회</b>, 그렇지 않으면 "
-                                "<b>시장 미검증</b>으로 둡니다.")),
-                    unsafe_allow_html=True)
-                st.caption(
-                    "공백은 '경쟁사는 있는데 KODEX만 없는' 테마로 정의합니다. 따라서 아무도 "
-                    "출시하지 않은 테마는 이 방식으로 탐지되지 않습니다.  \n"
-                    + (gap_ctx["기준"] if gap_ctx else "")
-                    + " · 공백 목록은 신규 상장이 있을 때, 판정은 매주 국면·순자산으로 다시 매깁니다.")
+            def _cell(k, v, sub):
+                return (f'<div style="flex:1;min-width:120px;">'
+                        f'<div style="font-size:0.64rem;color:{FAINT};font-weight:700;">{k}</div>'
+                        f'<div style="font-size:0.86rem;font-weight:800;color:{INK};margin-top:2px;">{v}</div>'
+                        f'<div style="font-size:0.68rem;color:{MUTED};">{sub}</div></div>')
+            return (
+                f'<div class="card" style="padding:14px 18px;margin-bottom:12px;border-left:3px solid {_c};">'
+                f'<div style="display:flex;align-items:baseline;gap:9px;flex-wrap:wrap;">'
+                f'<span style="font-size:0.62rem;font-weight:800;color:{FAINT};letter-spacing:.1em;">'
+                f'{d["섹터"]} · {d["국면"]}</span>'
+                f'<span style="font-size:1rem;font-weight:800;color:{INK};">{d["가칭"]}'
+                f'<span style="font-size:0.72rem;color:{FAINT};font-weight:600;"> (가칭)</span></span>'
+                f'<span style="margin-left:auto;font-size:0.66rem;font-weight:800;color:{_c};'
+                f'background:{_bg};border-radius:20px;padding:3px 10px;white-space:nowrap;">'
+                f'{d["판정"]}</span></div>'
+                f'<div style="display:flex;gap:20px;flex-wrap:wrap;margin-top:11px;padding:10px 0;'
+                f'border-top:1px solid {LINE};border-bottom:1px solid {LINE};">'
+                + _cell("시장 규모", f'{d["시장규모억"]:,.0f}억', f'경쟁 {len(d["상품"])}종이 모은 순자산')
+                + _cell(f"최근 {D.NICHE_FLOW_WEEKS}주 순유입", f'{d["유입12주억"]:+,.0f}억',
+                        f'지금도 돈이 들어오는가{_rate}')
+                + _cell("가장 가까운 KODEX", _near[1] or "—", _near[0])
+                + '</div>'
+                f'<div style="font-size:0.76rem;color:{MUTED};line-height:1.6;margin-top:10px;">{d["근거"]}.</div>'
+                f'<div style="font-size:0.68rem;color:{FAINT};margin-top:8px;">경쟁 상품 · {_peers}</div>'
+                '</div>')
+
+        if niche_go:
+            st.markdown(_niche_card(niche_go[0]), unsafe_allow_html=True)
+            if len(niche_go) > 1:
+                with st.expander(f"더보기 {len(niche_go) - 1}건"):
+                    for d in niche_go[1:]:
+                        st.markdown(_niche_card(d), unsafe_allow_html=True)
         else:
             st.markdown(
                 f'<div class="card"><div style="font-size:0.82rem;color:{MUTED};line-height:1.6;">'
-                + (f'공백 {_n_gap}건 모두 출시 기준에 못 미칩니다 — {_gap_dropped}.'
-                   if _n_gap else '라인업 공백 계산 불가 — 배치 실행 후 표시됩니다.')
+                + (f'태동·확산 {_n_tsec}개 섹터에서 KODEX에 없는 세부 테마 {len(niche_all)}건을 '
+                   f'찾았지만 출시 기준을 넘는 곳은 없습니다.' if niche_all else
+                   (f'태동·확산 {_n_tsec}개 섹터의 경쟁 상품은 모두 KODEX에 비슷한 상품이 있습니다.'
+                    if _n_tsec else '이번 주 태동·확산 국면 섹터가 없습니다.'))
                 + '</div></div>', unsafe_allow_html=True)
+        # 관찰은 이름까지 남긴다 — 규모는 되는데 돈이 안 들어오는 곳이라, 흐름이 돌면 바로 후보가 된다
+        st.markdown(
+            f'<div style="font-size:0.72rem;color:{FAINT};margin-top:6px;line-height:1.7;">'
+            + ("관찰 — " + " · ".join(f'{d["가칭"].replace("KODEX ", "")}({d["섹터"]}) '
+                                     f'{d["시장규모억"]:,.0f}억 · {D.NICHE_FLOW_WEEKS}주 {d["유입12주억"]:+,.0f}억'
+                                     for d in niche_watch) + "<br>" if niche_watch else "")
+            + (f'보류 {len(niche_hold)}건 — 시장 규모가 작음<br>' if niche_hold else "")
+            + '추종 지수 존재 여부와 구성종목은 담당자 검증이 필요합니다</div>',
+            unsafe_allow_html=True)
+        with st.expander("출시 판정 기준"):
+            st.markdown(
+                criteria_list(
+                    "출시 검토 기준 — 순서대로 거른다",
+                    [
+                        ("국면이 태동기·확산기인 섹터",
+                         "지수 산출과 상장 승인에 3~6개월이 걸립니다. 지금 태동·확산인 섹터라야 "
+                         "상장 시점에 수요가 남아 있습니다."),
+                        (f"KODEX 어느 상품과도 구성종목이 {D.NICHE_SAME_AS_KODEX:.0f}% 이상 겹치지 않는 경쟁 상품",
+                         f"구성종목의 {D.NICHE_MEMBER_MIN:.0f}% 이상이 그 섹터 종목인 경쟁 상품 중, "
+                         "KODEX에 사실상 같은 상품이 없는 것만 남깁니다. 커버드콜은 커버드콜끼리 "
+                         "비교하고, 해외 상품은 구성종목 대신 일별 수익률 상관(0.95)으로 봅니다. "
+                         "서로 겹치는 경쟁 상품은 하나의 세부 테마로 묶습니다."),
+                        (f"시장 규모 {D.GAP_MARKET_VIABLE:,.0f}억 이상 + 최근 {D.NICHE_FLOW_WEEKS}주 순유입 플러스",
+                         "경쟁사가 실제로 모은 돈(규모)과 지금도 들어오는 돈(순유입)을 함께 봅니다. "
+                         f"규모가 {D.NICHE_GROWTH_FLOOR:,.0f}억 이상이면서 {D.NICHE_FLOW_WEEKS}주 순유입이 "
+                         f"규모의 {D.NICHE_GROWTH_RATE:.0%} 이상이면 커지는 시장으로 보고 함께 올립니다."),
+                    ],
+                    footer=("규모는 되는데 자금이 들어오지 않으면 <b>관찰</b>, 규모가 작으면 "
+                            "<b>보류</b>입니다. 경쟁사도 없는 빈 테마는 아직 대상이 아닙니다 — "
+                            "테마별 핵심 종목 목록을 정한 뒤 따로 판정합니다.")),
+                unsafe_allow_html=True)
     st.write("")
 
     # ══════════ DiD 요약 — ③이 잰 이벤트 전 건 ══════════

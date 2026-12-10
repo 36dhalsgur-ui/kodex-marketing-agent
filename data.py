@@ -154,59 +154,6 @@ def etf_brand_of(name: str) -> str | None:
     return None
 
 
-_ETF_NAMES_PATH = Path(__file__).parent / "data" / "etf_names.json"
-_LINEUP_EXCLUDE = re.compile(r"인버스|레버리지|2X|3X|곱버스|선물\(H\)|합성")
-
-
-def _etf_names() -> dict[str, str]:
-    """{티커: 종목명} — 주간 배치가 매주 새로 쓰는 etf_flows.json에서 읽는다.
-
-    예전에는 etf_names.json을 읽었는데, 이 파일을 갱신하는 배치가 없어 2026-07-21
-    상태로 멈춰 있었다(실측 10월: 신규 상장 26종 누락, KODEX 3종 포함). 라인업
-    공백을 판단하는 명단이 낡으면 KODEX가 이미 낸 테마가 후보로 남는다.
-    etf_flows가 없을 때만 옛 파일로 물러난다.
-    """
-    try:
-        etfs = json.loads(_ETF_FLOWS_PATH.read_text()).get("etfs") or []
-        names = {e["티커"]: e["종목명"] for e in etfs if e.get("티커") and e.get("종목명")}
-        if names:
-            return names
-    except Exception:
-        pass
-    try:
-        return json.loads(_ETF_NAMES_PATH.read_text())
-    except Exception:
-        return {}
-
-
-# 공백 후보로 올릴 최소 경쟁사 수. 3으로 두면 '선발이 1~2곳뿐인 테마'가 통째로
-# 빠지는데(실측 13건), 그런 곳이야말로 선점 여지가 크다. 1로 낮춰 후보에 넣고
-# 경쟁사가 적을 때의 위험(시장이 검증되지 않았을 수 있다)은 판정 단계에서 가른다.
-# ※ 경쟁사가 아예 0곳인 테마는 이 방식으로 탐지할 수 없다 — 테마 목록 자체를
-#    기존 ETF 이름에서 뽑으므로, ETF가 하나도 없는 테마는 데이터에 존재하지 않는다.
-def lineup_gaps(min_competitors: int = 1) -> list[dict]:
-    """전체 ETF 명단(배치 캐시)에서 'KODEX 미보유 + 경쟁사 다수 보유' 테마×시장 공백.
-    반환: [{테마, 시장, 경쟁사수, 브랜드}] 경쟁사 많은 순. 캐시 없으면 빈 리스트."""
-    names = _etf_names()
-    if not names:
-        return []
-    from collections import defaultdict
-    cov: dict = defaultdict(lambda: defaultdict(int))
-    for nm in names.values():
-        b = etf_brand_of(nm)
-        if not b or _LINEUP_EXCLUDE.search(nm):
-            continue
-        cov[classify_etf(nm)][b] += 1
-    gaps = []
-    for (theme, market), brands in cov.items():
-        if brands.get("KODEX", 0) == 0 and sum(brands.values()) >= min_competitors:
-            gaps.append({"테마": theme, "시장": market,
-                         "경쟁사수": sum(brands.values()),
-                         "브랜드": dict(brands)})
-    gaps.sort(key=lambda g: -g["경쟁사수"])
-    return gaps
-
-
 def etf_product_type(name: str) -> str:
     """ETF명으로 상품 유형 추론 — 공백 영역의 경쟁 구도 분석용."""
     if re.search(r"커버드콜", name):
@@ -216,19 +163,6 @@ def etf_product_type(name: str) -> str:
     if re.search(r"TOP\s?\d+", name):
         return "집중(TOP)"
     return "지수추종"
-
-
-def gap_competitors(theme: str, market: str, limit: int = 6) -> list[str]:
-    """해당 테마×시장의 비(非)KODEX 경쟁 상품 실제 목록."""
-    names = _etf_names()
-    out = []
-    for nm in names.values():
-        b = etf_brand_of(nm)
-        if not b or b == "KODEX" or _LINEUP_EXCLUDE.search(nm):
-            continue
-        if classify_etf(nm) == (theme, market):
-            out.append(nm)
-    return out[:limit]
 
 
 def _intensity_at(netbuy_df, name: str, week: str):
@@ -1596,24 +1530,6 @@ def detect_marketing_events(banners: list[dict], videos: list[dict], posts: list
     return events
 
 
-# 실행 대상으로 올릴 판정 — 나머지는 화면에서 뺀다.
-# 판정 결과를 전부 늘어놓으면 선별한 의미가 없고 읽는 사람이 다시 골라야 한다.
-# '시점 대기'는 뺐다 — 과열·쇠퇴 국면에 출시 준비를 시작하면 리드타임을 거쳐
-# 상장할 즈음엔 국면이 더 내려가 있다. 후보로 올리지 않고 제외 목록에 남긴다.
-GAP_ACTIONABLE = ("출시 검토", "선점 기회", "차별화 필요")
-
-
-def split_actionable(rows: list[dict], actionable: tuple[str, ...]) -> tuple[list[dict], str]:
-    """(실행 대상, 제외 요약). 제외된 것은 개수와 사유만 한 줄로 남긴다."""
-    keep = [r for r in rows if r.get("판정") in actionable]
-    dropped = [r for r in rows if r.get("판정") not in actionable]
-    if not dropped:
-        return keep, ""
-    from collections import Counter as _C2
-    cnt = _C2(r.get("판정", "기타") for r in dropped)
-    return keep, " · ".join(f"{k} {v}" for k, v in cnt.most_common())
-
-
 # 마케팅 집행 최소 규모(순자산, 억). 국면이 좋아도 상품이 작으면 회수가 안 된다.
 # 운용보수는 순자산에 비례한다. 국내 섹터 ETF 총보수는 대략 0.15~0.45%라
 # 순자산 1,000억이면 연 1.5~4.5억이고, 캠페인으로 50%를 키워도 증분은 연 1~2억이다.
@@ -1659,116 +1575,181 @@ def expansion_marketing_candidates(board: list[dict], is_marketed, aum_of, tv_of
 
 # 신규 출시 판정 기준 — 공백이라고 다 채울 일이 아니다. 출시 후 모을 수 있어야 한다.
 GAP_MARKET_VIABLE = 3000.0   # 테마 시장 규모(경쟁사 순자산 합, 억). 이 미만이면 수요 자체가 작다
-# ※ 국면별로 문턱을 달리 두지 않는다. 태동기는 RS 사이클의 위치(관심이 빠졌다가
-#   다시 붙기 시작한 구간)이지 시장이 작다는 뜻이 아니다 — 실측 2026-08-09에도
-#   태동기에 방산 31,797억이 있고 쇠퇴기에 반도체 454,086억이 있다.
-#   '시장에 돈이 모였는가'와 '지금 관심이 오르는가'는 서로 다른 질문이라
-#   각각의 기준으로 따로 본다.
-# 문턱의 80~100% 구간은 '규모 경계'로 따로 남긴다. 후발이 가져가는 몫은 시장의
-# 약 20%로 규모와 무관하게 일정한데(실측 경쟁 3종 이상 49개 테마: 2위 평균 16~27%),
-# 3,000억이면 후발 몫 600억 — 전체 ETF 순자산 중앙값 598억과 거의 같다. 그래서
-# 2,914억(후발 몫 583억)이 86억 차이로 화면에서 통째로 사라지는 건 과하다.
-GAP_MARKET_NEAR = 0.80
-GAP_MARKET_LARGE = 10000.0   # 1조 이상이면 후발이어도 파이가 크다
-GAP_DOMINANCE = 0.60         # 1위가 시장의 이 비율을 넘으면 이미 굳어진 판
 
 
-def gap_launch_review(gaps: list[dict], stage_of, aum_of, limit: int = 8) -> list[dict]:
-    """라인업 공백 중 '실제로 출시할 만한 곳'을 판정한다.
+# ── 신규 ETF 출시 후보 — 태동·확산 섹터에서 '경쟁사엔 있고 KODEX엔 없는' 세부 테마
+# 예전 방식(상품명 단어로 테마×시장 칸을 나눠 KODEX 없는 칸 찾기)은 칸이 굵어
+# 9주 동안 공백 목록이 같았고, 20칸 중 17칸은 국면을 몰라 국면이 바뀌어도 후보가
+# 그대로였다(11월 2주~12월 1주 5주 연속 '미국 팩터·스타일'). 칸이 굵어 진짜
+# 공백도 놓쳤다 — 성장주·가치주·동일가중을 한 칸에 묶고, 반대로 '은행고배당'은
+# 배당 칸으로 보내 KODEX 배당 상품이 있다는 이유로 지웠다.
+# 이제 국면이 이미 계산된 섹터에서 출발해 실제 구성종목으로 판단한다.
+NICHE_STAGES = ("태동기", "확산기")   # 출시 리드타임 3~6개월 — 상장 즈음 확산기에 들 섹터
+NICHE_MEMBER_MIN = 60.0    # 섹터 구성종목 비중이 이 이상이면 그 섹터 상품으로 본다
+NICHE_SAME_AS_KODEX = 70.0  # KODEX 어느 상품과 이만큼 겹치면 이미 있는 상품 (DiD 대조군 OVERLAP_MIN과 같은 선)
+NICHE_CLUSTER_MIN = 50.0   # 경쟁 상품끼리 이만큼 겹치면 같은 세부 테마로 묶는다
+NICHE_CORR_SAME = 0.95     # 해외 상품: KODEX와 일별 수익률 상관이 이 이상이면 같은 상품
+NICHE_CORR_CLUSTER = 0.90
+NICHE_GROWTH_FLOOR = 1000.0   # 성장 경로의 최소 규모(억) — 50억에 20억 들어온 걸 '급성장'이라 하지 않게
+NICHE_GROWTH_RATE = 0.30      # 12주 순유입이 규모의 30% 이상이면 커지는 시장
+NICHE_FLOW_WEEKS = 12
+# KIS는 해외 자산 구성종목을 주지 않아 혼합 상품은 국내분만 100%로 잡힌다
+# (실측: ACE 구글밸류체인액티브 = SK하이닉스 100%). 국내 섹터 판정에서 뺀다.
+_NICHE_OVERSEAS = re.compile(r"글로벌|미국|구글|애플|엔비디아|테슬라|일라이릴리|대만|아시아|"
+                             r"중국|차이나|일본|인도|베트남|유럽|월드")
+_NICHE_EXCLUDE = re.compile(r"인버스|레버리지|2X|3X|곱버스|선물|합성|채권")
 
-    공백 = 기회가 아니다. 경쟁사가 안 만든 게 아니라 만들었는데 안 모인 테마도
-    공백으로 잡힌다. 출시 판단에는 세 가지를 본다:
 
-      시장 규모  경쟁사들이 그 테마에서 실제로 모은 순자산 합계. 작으면 수요가 없다.
-      경쟁 구도  1위 점유율. 이미 굳어진 판이면 후발로 뺏기 어렵다.
-      국면      과열·쇠퇴면 지금 내도 늦다(리드타임 감안 준비만).
+def _niche_wrap(name: str) -> str:
+    """같은 종목을 담아도 커버드콜은 다른 상품이다 — 비교는 같은 포장끼리만."""
+    return "커버드콜" if "커버드콜" in name else "일반"
+
+
+def _niche_label(name: str) -> str:
+    """대표 상품명에서 브랜드만 떼어 가칭으로 쓴다(예: TIGER 바이오TOP10 → 바이오TOP10)."""
+    b = etf_brand_of(name)
+    return name[len(b):].strip() if b and name.startswith(b) else name
+
+
+def launch_niche_review(board: list[dict], flows: dict, holdings: dict, rosters: list[dict],
+                        rets: dict | None = None) -> tuple[list[dict], dict]:
+    """태동·확산 섹터의 '경쟁사엔 있고 KODEX엔 없는' 세부 테마를 찾아 판정한다.
+
+    holdings = {티커: {종목코드: 비중%}} · rets = {티커: 일별 수익률 ndarray}
+    반환: (판정 목록 — 출시 검토 먼저, 섹터 요약 {섹터: 국면·상품 수·공백 수})
+
+      1. 섹터 상품 — 국내 섹터는 구성종목의 NICHE_MEMBER_MIN% 이상이 그 섹터 종목인 ETF.
+                     해외 섹터는 테마×시장이 그 섹터에 대응하는 ETF.
+      2. KODEX 공백 — KODEX 어느 상품과도(같은 포장끼리) 구성 겹침 70% 미만,
+                     해외는 수익률 상관 0.95 미만.
+      3. 세부 테마 — 공백 상품끼리 겹침 50% 이상(해외는 상관 0.9 이상)이면 하나로 묶는다.
+      4. 시장성 — 경쟁사가 실제로 모은 돈과 지금 들어오는 돈으로 판정한다.
+           출시 검토: 규모 3,000억 이상 + 12주 순유입 플러스
+                     또는 규모 1,000억 이상 + 12주 순유입이 규모의 30% 이상(커지는 시장)
+           관찰     : 규모는 되는데 자금이 정체·유출
+           보류     : 규모가 작다
     """
-    out = []
-    for g in gaps[:limit]:
-        theme, market = g["테마"], g["시장"]
-        peers = gap_competitors(theme, market, limit=8)
-        sizes = [(p, aum_of(p)) for p in peers]
-        # NaN도 걸러야 한다. 순자산은 판다스에서 오므로 상장 전 구간 등에서 NaN이
-        # 섞이는데, NaN은 None이 아니라 필터를 통과한 뒤 total을 NaN으로 만든다.
-        # 그러면 total>0 도 total<viable 도 모두 False가 되어 아래 분기가 전부
-        # 뚫리고 share=None인 채 마지막 else로 떨어진다(실측: 배포본 TypeError).
-        sizes = [(p, float(v)) for p, v in sizes
-                 if v is not None and math.isfinite(float(v))]
-        total = sum(v for _, v in sizes)
-        top = max(sizes, key=lambda x: x[1]) if sizes else None
-        share = (top[1] / total) if (top and total > 0) else None
-        sector = sector_for(theme, market)
-        stage = (stage_of(sector) or "") if sector else ""
-        row = {"테마": theme, "시장": market, "경쟁사수": g["경쟁사수"],
-               "브랜드": ", ".join(f"{b} {n}" for b, n in
-                                 sorted(g["브랜드"].items(), key=lambda x: -x[1])),
-               "국면": stage, "국면근거": sector or "",
-               "시장규모억": total if sizes else None,
-               "1위": top[0] if top else "", "1위순자산": top[1] if top else None,
-               "점유율": share, "확인종수": len(sizes)}
+    # 시장대표(코스피·200 등)는 삼성전자·하이닉스 비중 때문에 IT 섹터 상품처럼 잡힌다
+    # (실측: TIME 코스피액티브가 정보기술 출시 후보로 올라옴) — 섹터 상품이 아니다.
+    etfs = [e for e in flows.get("etfs", []) if not _NICHE_EXCLUDE.search(e["종목명"])
+            and classify_etf(e["종목명"])[0] != "시장대표"]
+    weeks = flows.get("weeks", [])[-NICHE_FLOW_WEEKS:]
 
-        n_rivals = g["경쟁사수"]
-        emerging = stage == "태동기"
-        viable = GAP_MARKET_VIABLE
-        if not sizes:
-            row.update(판정="확인 필요", 우선순위=3,
-                       근거="경쟁사 순자산을 확인하지 못했다 — 시장 규모 미상")
-        elif stage in ("과열기", "쇠퇴기"):
-            # 국면을 규모·점유율보다 먼저 본다. 출시는 리드타임이 길어, 지금
-            # 준비를 시작하면 상장 즈음엔 국면이 더 내려가 있다. 규모가 크다는
-            # 이유로 후보에 올리면 '늦은 시장에 더 늦게 들어가라'는 제안이 된다.
-            row.update(판정="국면 부적합", 우선순위=4,
-                       근거=f"시장은 {total:,.0f}억이나 국면이 {stage}입니다. "
-                            f"출시 리드타임을 감안하면 지금 준비를 시작해도 늦습니다")
-        elif n_rivals <= 2 and (share is None or share < GAP_DOMINANCE):
-            # 선발이 1~2곳 — 경쟁사 수가 적어 시장 규모만으로는 판단할 수 없다.
-            # 아직 아무도 못 키운 것인지, 이제 열리는 시장인지가 갈린다.
-            # ※ 점유율 조건을 함께 본다. 예전에는 경쟁 2종 이하면 점유율을 아예
-            #   보지 않아, 1위가 92%를 쥔 판을 '경쟁이 굳기 전'이라고 말했다
-            #   (실측 2026-08-08 글로벌연금·자산배분: RISE 92% 독점).
-            if total >= viable:
-                row.update(판정="선점 기회", 우선순위=0,
-                           근거=(f"국면이 태동기이고 " if emerging else "")
-                                + (f"경쟁 {n_rivals}종뿐이고 1위도 {share:.0%}라 "
-                                   f"아직 자리가 열려 있습니다"
-                                   if share is not None else
-                                   f"경쟁 {n_rivals}종뿐이라 아직 자리가 열려 있습니다"))
+    def flow(e):
+        return sum((w.get("순유입억") or 0) for w in e.get("주간", []) if w.get("주차") in weeks)
+
+    def ov(a, b):
+        ha, hb = holdings.get(a), holdings.get(b)
+        if not ha or not hb:
+            return None
+        return sum(min(w, ha[c]) for c, w in hb.items() if c in ha)
+
+    def corr(a, b):
+        if not rets:
+            return None
+        ra, rb = rets.get(a), rets.get(b)
+        if ra is None or rb is None:
+            return None
+        m = ~(np.isnan(ra) | np.isnan(rb))
+        if int(m.sum()) < CORR_MIN_OBS:
+            return None
+        return float(np.corrcoef(ra[m], rb[m])[0, 1])
+
+    stage_of = {r["섹터"]: r.get("단계", "") for r in board}
+    targets = [s for s in rosters if stage_of.get(s["섹터"]) in NICHE_STAGES]
+    kodex = [e for e in etfs if e["운용사"] == "KODEX"]
+    domestic = [e for e in etfs if not _NICHE_OVERSEAS.search(e["종목명"])
+                and classify_etf(e["종목명"])[1] == "한국" and holdings.get(e["티커"])]
+
+    # 1) 상품 → 섹터. 한 상품이 여러 섹터에 걸치면(반도체·정보기술) 비중이 가장 큰 곳 하나로
+    home: dict[str, tuple[str, float]] = {}
+    for s in targets:
+        codes = {x.get("티커") for x in s.get("종목", []) if x.get("티커")}
+        if codes:   # 국내 섹터 — 구성종목 비중
+            for e in domestic:
+                h = holdings[e["티커"]]
+                sh = sum(w for c, w in h.items() if c in codes)
+                # 비중만 보면 삼성전자·하이닉스를 크게 담은 대형주 분산 상품(ESG 등)이
+                # 정보기술 상품으로 잡힌다 — 종목 수로도 절반 이상이 섹터 종목이어야 한다
+                cnt = sum(1 for c in h if c in codes) / len(h)
+                if (sh >= NICHE_MEMBER_MIN and cnt >= 0.5
+                        and sh > home.get(e["종목명"], ("", -1))[1]):
+                    home[e["종목명"]] = (s["섹터"], sh)
+        else:       # 해외 섹터 — 테마×시장 대응
+            for e in etfs:
+                t, m = classify_etf(e["종목명"])
+                if sector_for(t, m) == s["섹터"] and e["종목명"] not in home:
+                    home[e["종목명"]] = (s["섹터"], None)
+
+    by_name = {e["종목명"]: e for e in etfs}
+    summary, out = {}, []
+    for s in targets:
+        sec = s["섹터"]
+        overseas = not any(x.get("티커") for x in s.get("종목", []))
+        members = [by_name[n] for n, (h, _) in home.items() if h == sec]
+        # 2) KODEX 공백 — 가장 가까운 KODEX 상품을 근거로 남긴다
+        gaps = []
+        for e in members:
+            if e["운용사"] == "KODEX":
+                continue
+            best, best_k = None, ""
+            # 해외는 같은 섹터 KODEX 상품하고만 잰다. 수익률 상관은 시장 전체가 같이
+            # 움직이면 높게 나와, 전 상품과 비교하면 'KODEX 모멘텀주'가 가장 가깝다고 나온다.
+            pool = [m for m in members if m["운용사"] == "KODEX"] if overseas else kodex
+            for k in pool:
+                if _niche_wrap(k["종목명"]) != _niche_wrap(e["종목명"]):
+                    continue
+                v = corr(e["티커"], k["티커"]) if overseas else ov(e["티커"], k["티커"])
+                if v is not None and (best is None or v > best):
+                    best, best_k = v, k["종목명"]
+            same = NICHE_CORR_SAME if overseas else NICHE_SAME_AS_KODEX
+            if best is None or best < same:
+                gaps.append((e, best, best_k))
+        summary[sec] = {"국면": stage_of.get(sec, ""), "상품": len(members), "공백": len(gaps)}
+        # 3) 묶기 — 가장 큰 상품을 대표로 세우고, 대표와 직접 겹치는 것만 붙인다.
+        #    겹치는 것끼리 이어 붙이면(A~B, B~C → A~C) 사슬처럼 번져, 바이오 대형주
+        #    TOP10과 기술이전 바이오가 한 묶음이 됐다(실측 9종).
+        link = NICHE_CORR_CLUSTER if overseas else NICHE_CLUSTER_MIN
+        left = sorted(gaps, key=lambda g: -(g[0].get("순자산억") or 0))
+        while left:
+            lead_g = left.pop(0)
+            group = [lead_g]
+            for o in left[:]:
+                if _niche_wrap(o[0]["종목명"]) != _niche_wrap(lead_g[0]["종목명"]):
+                    continue   # 커버드콜과 일반 상품은 같은 종목을 담아도 다른 상품
+                v = (corr(lead_g[0]["티커"], o[0]["티커"]) if overseas
+                     else ov(lead_g[0]["티커"], o[0]["티커"]))
+                if v is not None and v >= link:
+                    left.remove(o); group.append(o)
+            lead, near, near_k = group[0]
+            size = sum((g[0].get("순자산억") or 0) for g in group)
+            f12 = sum(flow(g[0]) for g in group)
+            rate = f12 / size if size > 0 else 0.0
+            if size >= GAP_MARKET_VIABLE and f12 > 0:
+                verdict, why = "출시 검토", (f"경쟁 {len(group)}종이 {size:,.0f}억을 모았고 "
+                                             f"최근 {len(weeks)}주에도 {f12:+,.0f}억이 들어왔습니다")
+            elif size >= NICHE_GROWTH_FLOOR and rate >= NICHE_GROWTH_RATE:
+                verdict, why = "출시 검토", (f"{size:,.0f}억으로 크진 않지만 최근 {len(weeks)}주에 "
+                                             f"{f12:+,.0f}억(규모의 {rate:.0%})이 들어온 커지는 시장입니다")
+            elif size >= GAP_MARKET_VIABLE:
+                verdict, why = "관찰", (f"{size:,.0f}억 규모이나 최근 {len(weeks)}주 순유입 "
+                                        f"{f12:+,.0f}억으로 자금이 들어오지 않습니다")
             else:
-                row.update(판정="시장 미검증", 우선순위=3,
-                           근거=f"경쟁 {n_rivals}종이 {total:,.0f}억에 그칩니다. 수요가 없는 "
-                                f"것인지 아직 안 열린 것인지 확인이 필요합니다")
-        elif total < viable:
-            _near = total >= viable * GAP_MARKET_NEAR
-            row.update(판정="규모 경계" if _near else "보류", 우선순위=3 if _near else 4,
-                       근거=(f"시장 {total:,.0f}억으로 문턱 {viable:,.0f}억에 조금 못 "
-                             f"미칩니다. 후발 몫은 대략 {total * 0.2:,.0f}억 수준입니다"
-                             if _near else
-                             f"경쟁 {len(sizes)}종이 다 합쳐 {total:,.0f}억에 그칩니다. "
-                             f"만들어도 모일 시장이 아닙니다"))
-        elif share is not None and share >= GAP_DOMINANCE:
-            row.update(판정="차별화 필요", 우선순위=2,
-                       근거=f"경쟁 {len(sizes)}종 중 {top[0]}가 {share:.0%}를 쥔 "
-                            f"{'사실상 독점이라' if share >= 0.8 else '독식 구도라'} "
-                            f"같은 구성으로는 후발 진입이 어렵습니다")
-        else:
-            _sz = "1조 이상 대형 시장" if total >= GAP_MARKET_LARGE else f"시장 {total:,.0f}억"
-            _crowd = (f"이미 {len(sizes)}종이 붙어 있어 운용 방식으로 갈라서야 합니다. "
-                      if len(sizes) >= 6 else "")
-            # 점유율은 위 분기를 모두 통과했다면 값이 있어야 하지만, 근거 문장이
-            # None 하나로 화면 전체를 죽이지는 않게 한다.
-            _lead = (f"경쟁 {len(sizes)}종이 나눠 가진 1위도 {share:.0%}라 독점 구도가 "
-                     f"아닙니다" if share is not None else
-                     f"경쟁 {len(sizes)}종이 나눠 갖고 있어 독점 구도가 아닙니다")
-            row.update(판정="출시 검토", 우선순위=0 if emerging else 1,
-                       근거=(f"국면이 태동기이고 " if emerging else "")
-                            + f"{_sz}에 KODEX만 없습니다. {_crowd}" + _lead)
-        out.append(row)
-    # 같은 판정 안에서는 태동기를 앞세운다. 관심이 다시 붙기 시작한 구간이라
-    # 지수 산출·상장 승인에 걸리는 몇 달 뒤가 수요가 오르는 시점과 겹친다.
-    # 규모는 앞선 판정에서 이미 걸렀으므로 여기서는 시점만 본다.
-    out.sort(key=lambda x: (x["우선순위"], 0 if x["국면"] == "태동기" else 1,
-                            -(x["시장규모억"] or 0)))
-    return out
+                verdict, why = "보류", f"경쟁 {len(group)}종 합계 {size:,.0f}억으로 시장이 작습니다"
+            near_txt = ("" if not near_k else
+                        (f"{near_k} · 수익률 상관 {near:.2f}" if overseas
+                         else f"{near_k} · 구성 겹침 {near:.0f}%"))
+            out.append({
+                "섹터": sec, "국면": stage_of.get(sec, ""), "가칭": f"KODEX {_niche_label(lead['종목명'])}",
+                "대표": lead["종목명"], "판정": verdict, "근거": why,
+                "시장규모억": size, "유입12주억": f12, "유입률": rate,
+                "상품": [{"종목명": g[0]["종목명"], "순자산억": g[0].get("순자산억") or 0,
+                          "유입12주억": flow(g[0])} for g in group],
+                "최근접KODEX": near_txt,
+            })
+    rank = {"출시 검토": 0, "관찰": 1, "보류": 2}
+    out.sort(key=lambda x: (rank[x["판정"]], -x["유입12주억"] if x["판정"] == "출시 검토" else -x["시장규모억"]))
+    return out, summary
 
 
 def dedupe_campaigns(events: list[dict]) -> list[dict]:

@@ -301,25 +301,6 @@ def main():
         n_has = sum(1 for v in hold.values() if v)
         print(f"  구성종목 {n_has}종 확보 (해외 등 미제공 {len(hold) - n_has} · 실패 {h_fail})")
 
-    # 라인업 공백 테마의 경쟁사 순자산 — 신규 출시 판단에 쓴다.
-    # 공백은 정의상 KODEX가 없는 테마라 위 목록(모니터링 브랜드)에 없을 수 있다.
-    # 이제 전 종목이 한 응답에 있으므로 이름으로 바로 찾는다.
-    last_rows = {r.get("ISU_NM", ""): r for r in snaps[weeks_sorted[-1]]}
-    gap_aum: dict[str, float] = {}
-    got = {r["종목명"] for r in result}
-    try:
-        for g in D.lineup_gaps():
-            for cn in D.gap_competitors(g["테마"], g["시장"], limit=8):
-                if cn in gap_aum or cn in got:
-                    continue
-                row = last_rows.get(cn)
-                v = _num(row.get("INVSTASST_NETASST_TOTAMT")) if row else None
-                if v:
-                    gap_aum[cn] = round(v / 1e8)
-        print(f"  라인업 공백 경쟁사 순자산 {len(gap_aum)}종")
-    except Exception as e:
-        print(f"  공백 경쟁사 순자산 수집 실패: {type(e).__name__}")
-
     weeks = [week_label(w) for w in weeks_sorted[1:]][-N_WEEKS:]
     kodex_n = sum(1 for r in result if r["운용사"] == "KODEX")
     OUT.parent.mkdir(exist_ok=True)
@@ -332,7 +313,6 @@ def main():
         "출처": "한국거래소 통계정보 (KRX Open API · ETF 일별매매정보) · "
               "투자자별 순매수는 한국투자증권 KIS Open API",
         "etfs": result,
-        "공백경쟁사순자산": gap_aum,
     }, ensure_ascii=False, indent=2))
     n_aum = sum(1 for r in result if r.get("순자산억"))
     print(f"[완료] {OUT} — {len(result)}종 (KODEX {kodex_n} · 순자산 확보 {n_aum}종) · {len(weeks)}주")
