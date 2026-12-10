@@ -1,5 +1,5 @@
 {
-  "asof": "2026-12-04",
+  "asof": "2026-12-10",
   "brands": [
     {
       "브랜드": "KODEX",
@@ -43,7 +43,7 @@
           "슬롯수": 2
         },
         {
-          "제목": "상품안내 종목코드 : 498400 KODEX 200타겟위클리커버드콜 ETF 코스피 주가흐름 기대와 월배당을 한번에 추구! 현재가 14,910원",
+          "제목": "상품안내 종목코드 : 498400 KODEX 200타겟위클리커버드콜 ETF 코스피 주가흐름 기대와 월배당을 한번에 추구! 현재가 15,040원",
           "링크": "https://www.kodex.com/etf/product/view.do?id=2ETFP4",
           "NEW": true,
           "링크유형": "상품",
@@ -100,13 +100,6 @@
           "종료": "2026-12-24"
         },
         {
-          "제목": "세금은 아끼고 월배당은 기대하고, TIGER 200커버드콜액티브 ETF 매수인증 이벤트",
-          "링크": "https://investments.miraeasset.com/tigeretf/ko/customer/event/view.do?detailsKey=199",
-          "상태": "진행중",
-          "시작": "2026-11-10",
-          "종료": "2026-12-09"
-        },
-        {
           "제목": "TIGER ETF 미국대표지수 적립식 매수인증 이벤트",
           "링크": "https://investments.miraeasset.com/tigeretf/ko/customer/event/view.do?detailsKey=183",
           "상태": "진행중",
@@ -119,6 +112,13 @@
           "상태": "진행중",
           "시작": "",
           "종료": ""
+        },
+        {
+          "제목": "세금은 아끼고 월배당은 기대하고, TIGER 200커버드콜액티브 ETF 매수인증 이벤트",
+          "링크": "https://investments.miraeasset.com/tigeretf/ko/customer/event/list.do",
+          "상태": "종료",
+          "시작": "2026-11-10",
+          "종료": "2026-12-09"
         },
         {
           "제목": "(당첨자 발표) 2026 TIGER ETF 모의고사(연금투자 영역) 이벤트",
@@ -141,7 +141,7 @@
           "제목": "[Hot ETF] TIGER 미국3개지수 액티브 ETF",
           "링크": "https://investments.miraeasset.com",
           "노출": "메인 배너",
-          "NEW": true,
+          "NEW": false,
           "링크유형": "홈페이지",
           "슬롯수": 1
         },
@@ -195,6 +195,13 @@
           "링크": "https://www.aceetf.co.kr/cs/notice/7142",
           "상태": "",
           "시작": "2026-10-12",
+          "종료": ""
+        },
+        {
+          "제목": "[EVENT] ACE 미국AI TOP6 Plus 초성 퀴즈 이벤트 (12/~31)",
+          "링크": "https://www.aceetf.co.kr/cs/notice/7544",
+          "상태": "",
+          "시작": "2026-12-08",
           "종료": ""
         },
         {
@@ -264,36 +271,7 @@
     {
       "브랜드": "SOL",
       "홈": "https://www.soletf.com",
-      "이벤트목록": [
-        {
-          "제목": "[SOL ETF] 4월 팬덤 이벤트 | 절세계좌 투자는 SOL ETF와 함께!",
-          "링크": "https://www.soletf.com/ko/cs/notice/86",
-          "상태": "",
-          "시작": "2026-04-01",
-          "종료": ""
-        },
-        {
-          "제목": "[SOL ETF] SOL AI반도체TOP2플러스 신규상장 순매수 인증 이벤트 | SOL AI반도체TOP2플러스 신규상장 (0167A0)",
-          "링크": "https://www.soletf.com/ko/cs/notice/81",
-          "상태": "",
-          "시작": "2026-03-17",
-          "종료": ""
-        },
-        {
-          "제목": "SOL ETF 3월 인증 이벤트 ㅣ 분배금 받고! 매수하고! 인증 이벤트",
-          "링크": "https://www.soletf.com/ko/cs/notice/77",
-          "상태": "",
-          "시작": "2026-03-03",
-          "종료": ""
-        },
-        {
-          "제목": "SOL ETF가 제시하는 2026년 글로벌반도체 투자전략 이벤트",
-          "링크": "https://www.soletf.com/ko/cs/notice/75",
-          "상태": "",
-          "시작": "2026-02-23",
-          "종료": ""
-        }
-      ],
+      "이벤트비고": "이벤트 수집 실패: ReadTimeout",
       "배너": [
         {
           "제목": "SOL 국제금커버드콜액티브 (0022T0)",
@@ -336,7 +314,7 @@
           "슬롯수": 1
         }
       ],
-      "순서근거": "사이트 노출 순서"
+      "비고": "수집 실패(ConnectTimeout) — 직전 데이터 유지"
     },
     {
       "브랜드": "RISE",
@@ -394,6 +372,13 @@
       "브랜드": "PLUS",
       "홈": "https://www.plusetf.co.kr",
       "이벤트목록": [
+        {
+          "제목": "[이벤트] PLUS ETF 월배당 시리즈 보유 인증 이벤트 (~12.31)",
+          "링크": "https://www.plusetf.co.kr/customer/notice/detail?n=32482",
+          "상태": "",
+          "시작": "2026-12-03",
+          "종료": ""
+        },
         {
           "제목": "[이벤트] PLUS ETF 신규 상장 퀴즈 이벤트 (~11/23) | 11월 24일 신규 상장",
           "링크": "https://www.plusetf.co.kr/customer/notice/detail?n=32398",
@@ -492,6 +477,14 @@
       },
       "배너": [
         {
+          "제목": "HANARO 글로벌AI 반도체파운드리TOP3+ 선단 파운드리 TOP3 TSMC, 삼성전자, 인텔을 중심으로 글로벌 파운드리 생태계 전반에 투자하",
+          "링크": "https://www.hanaroetf.com/fund/4BAB4B4138C14740",
+          "NEW": true,
+          "링크유형": "상품",
+          "노출": "메인 배너",
+          "슬롯수": 1
+        },
+        {
           "제목": "HANARO 삼성전기고정AI핵심기판 국내 MLCC와 AI기판 핵심 벨류체인에 ‘삼성전기’를 고정하여 투자하는 ETF",
           "링크": "https://www.hanaroetf.com/fund/09BC09C727E64FDD",
           "NEW": false,
@@ -527,7 +520,7 @@
       "순서근거": "사이트 노출 순서"
     },
     {
-      "브랜드": "TIMEFOLIO",
+      "브랜드": "TIME",
       "홈": "https://timeetf.co.kr",
       "이벤트목록": [
         {
@@ -580,6 +573,217 @@
           "링크": "https://n.news.naver.com/mnews/article/009/0005464469?sid=101",
           "NEW": false,
           "링크유형": "뉴스",
+          "노출": "메인 배너",
+          "슬롯수": 1
+        }
+      ],
+      "순서근거": "사이트 노출 순서"
+    },
+    {
+      "브랜드": "KIWOOM",
+      "홈": "https://www.kiwoometf.com",
+      "이벤트목록": [
+        {
+          "제목": "[EVENT] KIWOOM 미국반도체TOP10커버드콜 ETF 신규 상장 기념 EVENT! 영상 속 정답을 찾아라!",
+          "링크": "https://www.kiwoometf.com/service/notice/KO05020201T#event-85",
+          "상태": "진행중",
+          "시작": "2026-12-08",
+          "종료": "2026-12-21"
+        },
+        {
+          "제목": "[EVENT] KIWOOM 미국반도체TOP10커버드콜 ETF 상장 키움세미나 안내! 라이브 퀴즈 & 시청 후기 공유 이벤트!",
+          "링크": "https://www.kiwoometf.com/service/notice/KO05020201T#event-84",
+          "상태": "진행중",
+          "시작": "2026-12-03",
+          "종료": "2026-12-18"
+        },
+        {
+          "제목": "[EVENT] 사팔사팔, 물타기에 지쳤다면? TDF를 살펴볼 때! 키움키워드림TDF&키움키워드림다이나믹TDF + 연금술사 구독 이벤트!",
+          "링크": "https://www.kiwoometf.com/service/notice/KO05020201T#event-83",
+          "상태": "진행중",
+          "시작": "2026-12-01",
+          "종료": "2026-12-20"
+        }
+      ],
+      "이벤트": {
+        "라벨": "이벤트",
+        "링크": "https://www.kiwoometf.com/service/notice/KO05020201T"
+      },
+      "배너": [
+        {
+          "제목": "NEW LISTING KIWOOM 미국반도체TOP10커버드콜 ★12/8 상장★ 미국반도체TOP10에 월분배 전략을 더하다!",
+          "링크": "https://www.kiwoometf.com/service/invest/KO04020102T?kijaGubun=10&kijaNo=728&schGubun2=0&schGubun4=1&schContent=",
+          "NEW": false,
+          "링크유형": "홈페이지",
+          "노출": "메인 배너",
+          "슬롯수": 2
+        },
+        {
+          "제목": "KIWOOM 삼성전자&SK하이닉스채권혼합50 연금에 '꽉' 채워담고, 수익나면 분배금은 '더'받는",
+          "링크": "https://www.kiwoometf.com/service/etf/KO02010200M?gcode=0183V0",
+          "NEW": false,
+          "링크유형": "상품",
+          "노출": "메인 배너",
+          "슬롯수": 1
+        },
+        {
+          "제목": "NEW LISTING KIWOOM 글로벌MLCC&AI기판TOP4+ ★10/13 상장★AI투자 핵심을 찌르다",
+          "링크": "https://www.kiwoometf.com/service/invest/KO04020102T?kijaGubun=10&kijaNo=695&schGubun2=0&schGubun4=1&schContent=",
+          "NEW": false,
+          "링크유형": "홈페이지",
+          "노출": "메인 배너",
+          "슬롯수": 2
+        },
+        {
+          "제목": "CONTENTS KIWOOM미국S&P500모멘텀 S&P500종목 중 최근 1년 수익률 우수 100종목 압축 편입",
+          "링크": "https://www.kiwoometf.com/service/invest/KO04020102T?kijaGubun=10&kijaNo=681&schGubun2=0&schGubun4=1&schContent=",
+          "NEW": false,
+          "링크유형": "홈페이지",
+          "노출": "메인 배너",
+          "슬롯수": 1
+        },
+        {
+          "제목": "CONTENTS KIWOOM 코스닥150커버드콜액티브 코스닥150에 액티브하게 커버드콜을 더하다",
+          "링크": "https://www.kiwoometf.com/service/etf/KO02010200M?gcode=0198A0",
+          "NEW": false,
+          "링크유형": "상품",
+          "노출": "메인 배너",
+          "슬롯수": 1
+        }
+      ],
+      "순서근거": "사이트 노출 순서"
+    },
+    {
+      "브랜드": "1Q",
+      "홈": "https://www.1qetf.com",
+      "이벤트목록": [
+        {
+          "제목": "[EVENT] 1Q 200커버드콜액티브 ETF 신규 상장 기념 보유 인증 이벤트",
+          "링크": "https://www.hanaam.com/1qetf/cs/event/detail?seq=14",
+          "상태": "진행중",
+          "시작": "2026-12-08",
+          "종료": "2027-02-28"
+        },
+        {
+          "제목": "1Q 200커버드콜액티브 ETF 신규 상장 퀴즈 이벤트(~12/20)",
+          "링크": "https://www.hanaam.com/1qetf/cs/event/detail?seq=13",
+          "상태": "진행중",
+          "시작": "2026-12-04",
+          "종료": "2026-12-20"
+        },
+        {
+          "제목": "[웹세미나] 2027년 국내 증시 전망 웹세미나[12/3(목), 18시]",
+          "링크": "https://www.hanaam.com/1qetf/cs/event/detail?seq=12",
+          "상태": "종료",
+          "시작": "2026-12-01",
+          "종료": "2026-12-03"
+        },
+        {
+          "제목": "[EVENT] 대한민국 펀드대상 '올해의 혁신 ETF' 수상 기념 고객 감사 퀴즈 이벤트 (~12/18)",
+          "링크": "https://www.hanaam.com/1qetf/cs/event/detail?seq=11",
+          "상태": "진행중",
+          "시작": "2026-12-01",
+          "종료": "2026-12-18"
+        },
+        {
+          "제목": "1Q ETF 미국대표지수 4종 연말 매수 이벤트(~12/31)",
+          "링크": "https://www.hanaam.com/1qetf/cs/event/detail?seq=3",
+          "상태": "진행중",
+          "시작": "2026-12-01",
+          "종료": "2026-12-31"
+        },
+        {
+          "제목": "2026 딜사이트 ETF 리그테이블 어워즈 ‘넥스트 리딩 하우스’ 수상 기념 고객 감사 이벤트",
+          "링크": "https://www.hanaam.com/1qetf/cs/event/detail?seq=10",
+          "상태": "종료",
+          "시작": "2026-11-18",
+          "종료": "2026-11-30"
+        },
+        {
+          "제목": "[웹세미나] 엔비디아는 괜찮은가? 유응준 전 엔비디아코리아 대표 초청 웹세미나 [11/20(금), 18시]",
+          "링크": "https://www.hanaam.com/1qetf/cs/event/detail?seq=9",
+          "상태": "종료",
+          "시작": "2026-11-17",
+          "종료": "2026-11-20"
+        },
+        {
+          "제목": "신규 상장 미국 AI ETF 2종 순매수 이벤트(~11/30)",
+          "링크": "https://www.hanaam.com/1qetf/cs/event/detail?seq=8",
+          "상태": "종료",
+          "시작": "2026-10-26",
+          "종료": "2026-11-30"
+        },
+        {
+          "제목": "[웹세미나] AI, 혁신인가 버블인가 [10/26(월), 18시]",
+          "링크": "https://www.hanaam.com/1qetf/cs/event/detail?seq=7",
+          "상태": "종료",
+          "시작": "2026-10-23",
+          "종료": "2026-10-26"
+        },
+        {
+          "제목": "[웹세미나] 1Q ETF 퇴직연금 투자 전략 세미나[10/22(목), 18시]",
+          "링크": "https://www.hanaam.com/1qetf/cs/event/detail?seq=6",
+          "상태": "종료",
+          "시작": "2026-10-22",
+          "종료": "2026-10-22"
+        },
+        {
+          "제목": "[웹세미나] 1Q 엔비디아고정미국AI반도체 신규 상장 웹세미나[10/19(월), 18시]",
+          "링크": "https://www.hanaam.com/1qetf/cs/event/detail?seq=4",
+          "상태": "종료",
+          "시작": "2026-10-13",
+          "종료": "2026-10-19"
+        },
+        {
+          "제목": "1Q K소버린AI ETF 리밸런싱 퀴즈 이벤트(~9/27)",
+          "링크": "https://www.hanaam.com/1qetf/cs/event/detail?seq=5",
+          "상태": "종료",
+          "시작": "2026-09-14",
+          "종료": "2026-09-27"
+        }
+      ],
+      "이벤트": {
+        "라벨": "이벤트",
+        "링크": "https://www.1qetf.com/1qetf/cs/event"
+      },
+      "배너": [
+        {
+          "제목": "1Q 200커버드콜액티브 ETF 옵션 매도 프리미엄 활용, 월중 분배를 추구하는 액티브 커버드콜 ETF",
+          "링크": "https://www.hanaam.com/1qetf/cs/event/detail?seq=13",
+          "NEW": false,
+          "링크유형": "홈페이지",
+          "노출": "메인 배너",
+          "슬롯수": 1
+        },
+        {
+          "제목": "1Q 200커버드콜액티브 ETF 보유 인증 이벤트 옵션 매도 프리미엄을 활용해 월중 분배를 추구하는 액티브 커버드콜 ETF!",
+          "링크": "https://www.hanaam.com/1qetf/cs/event/detail?seq=14",
+          "NEW": false,
+          "링크유형": "홈페이지",
+          "노출": "메인 배너",
+          "슬롯수": 1
+        },
+        {
+          "제목": "1Q 미국대표지수 ETF 4종 연말 매수 이벤트 1Q 미국대표지수 ETF 4종을 차곡차곡 모으고, 연말 경품에 도전하세요!",
+          "링크": "https://www.hanaam.com/1qetf/cs/event/detail?seq=3",
+          "NEW": false,
+          "링크유형": "홈페이지",
+          "노출": "메인 배너",
+          "슬롯수": 1
+        },
+        {
+          "제목": "1Q 미국AI테크플랫폼TOP10 ETF 내 손 안의 비서, 에이전틱 AI 핵심 플랫폼 기업에 집중 투자",
+          "링크": "https://youtu.be/CCXK80fyTYY",
+          "NEW": false,
+          "링크유형": "영상",
+          "노출": "메인 배너",
+          "슬롯수": 1
+        },
+        {
+          "제목": "1Q ETF, 2년 연속 ‘올해의 혁신ETF’ 수상! 수상 기념 고객 감사 퀴즈 이벤트 진행 중!",
+          "링크": "https://www.hanaam.com/1qetf/cs/event/detail?seq=11",
+          "NEW": false,
+          "링크유형": "홈페이지",
           "노출": "메인 배너",
           "슬롯수": 1
         }

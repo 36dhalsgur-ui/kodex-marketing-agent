@@ -1,4 +1,4 @@
-"""주간 채널 배치 — 운용사 8개사 공식 홈페이지의 메인 배너/캠페인 수집.
+"""주간 채널 배치 — 운용사 10개사 공식 홈페이지의 메인 배너/캠페인 수집.
 
 실행: 주 1회 (weekly_batch.py와 함께)
   python scripts/channel_batch.py
@@ -17,7 +17,9 @@ NEW 판정: 직전 산출물에 없던 배너 제목이면 True (전주 대비 �
 - RISE      riseetf.co.kr                      정적 HTML  .wrap_visual_slide .slide_item
 - PLUS      plusetf.co.kr                      정적 HTML  공지 h1/h2 + [신규상장] 링크
 - HANARO    hanaroetf.com                      정적 HTML  .visual ul.slide
-- TIMEFOLIO timeetf.co.kr (TIME 리브랜딩)        정적 HTML  .swiper-container.info1
+- TIME      timeetf.co.kr (TIMEFOLIO에서 리브랜딩)  정적 HTML  .swiper-container.info1
+- KIWOOM    kiwoometf.com                      정적 HTML  .main-slide-re .slide-con (2026-12 추가)
+- 1Q        api.hanaam.com/api/Banner          JSON API (사이트는 Next.js — 배너가 HTML에 없음)
 구조 변경으로 특정 사이트 파싱이 깨져도 나머지는 정상 수집되며,
 해당 브랜드는 직전 산출물의 배너를 유지한다 (비고에 표시).
 """
@@ -49,8 +51,27 @@ def absol(base: str, href: str) -> str:
     return base.rstrip("/") + "/" + href.lstrip("/")
 
 
+# 중간 인증서를 빠뜨리고 보내는 서버가 있다(kiwoometf.com — Sectigo OV, api.hanaam.com —
+# DigiCert G2). 브라우저·curl은 스스로 채우지만 requests는 '첫 인증서를 검증할 수 없음'으로
+# 실패한다(실측 2026-12). 검증을 끄지 않고, 빠진 중간 인증서를 기본 묶음에 더해 쓴다.
+_CERT_DIR = Path(__file__).resolve().parent / "certs"
+
+
+def _ca_bundle() -> str:
+    import certifi
+    import tempfile
+    extra = (_CERT_DIR / "missing_intermediates.pem").read_text()
+    f = tempfile.NamedTemporaryFile("w", suffix=".pem", delete=False)
+    f.write(Path(certifi.where()).read_text() + "\n" + extra)
+    f.close()
+    return f.name
+
+
+CA_BUNDLE = _ca_bundle()
+
+
 def get_soup(url: str) -> BeautifulSoup:
-    r = requests.get(url, headers=UA, timeout=15)
+    r = requests.get(url, headers=UA, timeout=15, verify=CA_BUNDLE)
     r.raise_for_status()
     return BeautifulSoup(r.text, "html.parser")
 
@@ -267,10 +288,46 @@ def timefolio_events():
     return _dedup_events(out)
 
 
+def kiwoom_events():
+    """KIWOOM ETF 이벤트 보드 — 정적 목록에 제목·기간('2026.12.08 ~ 2026.12.21')이 있다.
+    상세 링크가 자바스크립트(fnDetail)라 목록 페이지로 건다."""
+    base = "https://www.kiwoometf.com/service/notice/KO05020201T"
+    soup = get_soup(base)
+    out = []
+    for li in soup.select("li.list-item"):
+        txt = " ".join(li.get_text(" ", strip=True).split())
+        st, en = _period(txt)
+        if not st:
+            continue
+        title = re.sub(r"^D-\d+\s*", "", txt)
+        title = re.split(r"\s*20\d\d\.\d\d\.\d\d", title)[0].strip()
+        # 링크가 모두 목록 페이지라 그대로 두면 링크 기준 중복 제거에 묶여 1건만 남는다
+        m = re.search(r"fnDetail\('(\d+)'\)", str(li))
+        out.append({"제목": clean(title, 90), "링크": base + (f"#event-{m.group(1)}" if m else ""),
+                    "상태": "진행중" if en and en >= date.today().isoformat() else "종료",
+                    "시작": st, "종료": en})
+    return _dedup_events(out)
+
+
+def oneq_events():
+    """1Q ETF 이벤트 — 배너와 같은 API. 게시 기간·진행 여부가 그대로 온다."""
+    d = requests.get(f"{HANAAM_API}/Event", params={"channel": "ETF"},
+                     headers=HANAAM_H, timeout=15, verify=CA_BUNDLE).json()
+    out = []
+    for it in d.get("items") or []:
+        st = (it.get("displayStartAt") or "")[:10]
+        en = (it.get("displayEndAt") or "")[:10]
+        out.append({"제목": clean(it.get("title", ""), 90),
+                    "링크": f"https://www.hanaam.com/1qetf/cs/event/detail?seq={it.get('seq')}",
+                    "상태": "진행중" if it.get("isEventOpen") else "종료",
+                    "시작": st, "종료": en})
+    return _dedup_events(out)
+
+
 EVENT_BOARDS = {"KODEX": kodex_events, "TIGER": tiger_events,
                 "ACE": ace_events, "SOL": sol_events, "PLUS": plus_events,
                 "HANARO": hanaro_events, "RISE": rise_events,
-                "TIMEFOLIO": timefolio_events}
+                "TIME": timefolio_events, "KIWOOM": kiwoom_events, "1Q": oneq_events}
 
 
 # ── 사이트별 추출기: [{제목, 링크}] 반환 ──────────────────────────
@@ -423,9 +480,46 @@ def timefolio():
     return items[:MAX_BANNERS]
 
 
+def kiwoom():
+    """KIWOOM ETF — 메인 슬라이드. 같은 슬라이드가 링크 있는 것·없는 것 두 벌로 그려져
+    링크가 있는 쪽만 받는다."""
+    base = "https://www.kiwoometf.com"
+    soup = get_soup(base)
+    items, seen = [], set()
+    for sl in soup.select(".main-slide-re .slide-con"):
+        a = sl.find_parent("a", href=True) or sl.find("a", href=True)   # 링크가 슬라이드를 감싼다
+        txt = clean(sl.get_text(" ", strip=True), 80)
+        if not a or len(txt) < 6 or txt in seen:
+            continue
+        seen.add(txt)
+        items.append({"제목": txt, "링크": absol(base, a["href"])})
+    return items[:MAX_BANNERS]
+
+
+HANAAM_API = "https://api.hanaam.com/api"
+HANAAM_H = dict(UA, Origin="https://www.hanaam.com", Referer="https://www.hanaam.com/")
+
+
+def oneq():
+    """1Q ETF(하나자산운용) — Next.js 사이트라 HTML엔 배너 자리만 있다. 화면이 부르는
+    배너 API를 직접 받는다(브라우저 네트워크 기록으로 확인, 2026-12)."""
+    d = requests.get(f"{HANAAM_API}/Banner", params={"channel": "ETF"},
+                     headers=HANAAM_H, timeout=15, verify=CA_BUNDLE).json()
+    items, seen = [], set()
+    for b in d.get("data") or []:
+        pc = b.get("pc") or b.get("mobile") or {}
+        title = clean(" ".join(x for x in (pc.get("bannerTitle"), pc.get("bannerBody")) if x), 80)
+        if not title or title in seen:
+            continue
+        seen.add(title)
+        items.append({"제목": title, "링크": pc.get("linkUrl") or "https://www.1qetf.com"})
+    return items[:MAX_BANNERS]
+
+
 EXTRACTORS = [
     ("KODEX", kodex), ("TIGER", tiger), ("ACE", ace), ("SOL", sol),
-    ("RISE", rise), ("PLUS", plus), ("HANARO", hanaro), ("TIMEFOLIO", timefolio),
+    ("RISE", rise), ("PLUS", plus), ("HANARO", hanaro), ("TIME", timefolio),
+    ("KIWOOM", kiwoom), ("1Q", oneq),
 ]
 
 # 공식 홈페이지 메인 — 배너 링크가 자사 도메인 밖(유튜브·블로그 등)이면 홈으로 정규화
@@ -438,7 +532,9 @@ HOMES = {
     "RISE": ("https://www.riseetf.co.kr", ["riseetf.co.kr"]),
     "PLUS": ("https://www.plusetf.co.kr", ["plusetf.co.kr"]),
     "HANARO": ("https://www.hanaroetf.com", ["hanaroetf.com"]),
-    "TIMEFOLIO": ("https://timeetf.co.kr", ["timeetf.co.kr", "timefolio.co.kr"]),
+    "TIME": ("https://timeetf.co.kr", ["timeetf.co.kr", "timefolio.co.kr"]),
+    "KIWOOM": ("https://www.kiwoometf.com", ["kiwoometf.com", "kiwoomam.com"]),
+    "1Q": ("https://www.1qetf.com", ["1qetf.com", "hanaam.com"]),
 }
 
 
@@ -446,7 +542,7 @@ def link_kind(url: str, home: str, own_domains: list[str]) -> str:
     """배너가 실제로 어디로 가는지 분류.
 
     예전에는 자사 도메인 밖 링크를 홈으로 덮어썼는데, 그러면 브랜드마다 목적지가
-    제각각인 것(TIGER는 전부 유튜브, TIMEFOLIO는 전부 블로그)이 '어떤 건 홈,
+    제각각인 것(TIGER는 전부 유튜브, TIME은 전부 블로그)이 '어떤 건 홈,
     어떤 건 상품'이라는 이유 모를 불일치로 보인다. 링크는 그대로 두고 유형을
     표기해, 누르기 전에 어디로 갈지 알 수 있게 한다."""
     if not url or url.rstrip("/") == home.rstrip("/"):
@@ -479,7 +575,7 @@ def find_event_link(home: str) -> dict | None:
     """사이트에 별도 이벤트/프로모션 페이지가 있으면 그 링크를 찾는다.
 
     메인 배너는 대부분 상품 상세로 연결되므로(상품 홍보가 목적),
-    '이벤트'는 별도 메뉴로 운영되는 곳(RISE·TIMEFOLIO 등)만 존재한다."""
+    '이벤트'는 별도 메뉴로 운영되는 곳(RISE·TIME 등)만 존재한다."""
     try:
         soup = get_soup(home)
     except Exception:

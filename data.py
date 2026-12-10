@@ -66,13 +66,16 @@ ETF_UNIVERSE = [
     ("PLUS 고배당주", "배당", "PLUS"),
     ("PLUS 태양광&ESS", "AI·전력", "PLUS"),
     ("RISE 방위산업", "방산", "RISE"),
-    ("TIMEFOLIO 글로벌AI인공지능액티브", "AI·전력", "TIMEFOLIO"),
-    ("TIMEFOLIO K바이오액티브", "바이오", "TIMEFOLIO"),
-    ("TIMEFOLIO 미국나스닥100액티브", "미국빅테크", "TIMEFOLIO"),
+    ("TIME 글로벌AI인공지능액티브", "AI·전력", "TIME"),
+    ("TIME K바이오액티브", "바이오", "TIME"),
+    ("TIME 미국나스닥100액티브", "미국빅테크", "TIME"),
 ]
 
-# 모니터링 대상 8개 ETF 브랜드
-ISSUERS = ["KODEX", "TIGER", "ACE", "SOL", "HANARO", "RISE", "PLUS", "TIMEFOLIO"]
+# 모니터링 대상 — 국내 ETF 순자산 점유율 상위 10개 브랜드, 점유율 순
+# (KRX 2026-12-09: 합계 98.1%. KODEX 39.2 · TIGER 31.3 · RISE 7.9 · ACE 7.4 · SOL 4.6 ·
+#  PLUS 2.6 · TIME 1.6 · KIWOOM 1.3 · HANARO 1.2 · 1Q 1.0). 8개로 두면 8위 KIWOOM이
+# 빠지고 9위 HANARO가 들어가 '상위 N개'라는 정의가 성립하지 않았다.
+ISSUERS = ["KODEX", "TIGER", "RISE", "ACE", "SOL", "PLUS", "TIME", "KIWOOM", "HANARO", "1Q"]
 
 THEMES = sorted({t for _, t, _ in ETF_UNIVERSE})
 
@@ -100,7 +103,10 @@ def load_etf_flows() -> dict | None:
 
 
 # ── ETF 분류 (테마·기초시장·브랜드) — 배치와 리포트가 공유하는 단일 기준 ──────
-ETF_BRANDS = ["KODEX", "TIGER", "ACE", "SOL", "HANARO", "RISE", "PLUS", "TIMEFOLIO", "TIME"]
+ETF_BRANDS = ["KODEX", "TIGER", "RISE", "ACE", "SOL", "PLUS", "TIME", "KIWOOM", "HANARO", "1Q"]
+# 옛 브랜드명 → 현재 브랜드. 과거 스냅샷·캐시에 옛 이름으로 남은 상품을 같은 브랜드로 센다.
+#   TIMEFOLIO → TIME (2026 리브랜딩) · KOSEF·히어로즈 → KIWOOM (키움투자자산운용 통합)
+_BRAND_ALIAS = {"TIMEFOLIO": "TIME", "KOSEF": "KIWOOM", "히어로즈": "KIWOOM"}
 ETF_MARKETS = [
     ("미국", r"미국|나스닥|S&P|필라델피아|다우|러셀|테슬라|엔비디아|팔란티어|애플|마이크로소프트|아마존|알파벳|메타|넷플릭스|브로드컴|일라이릴리|버크셔|코인베이스|AMD"),
     ("중국", r"차이나|중국|항셍|홍콩"),
@@ -139,9 +145,12 @@ def classify_etf(name: str) -> tuple[str, str]:
 
 
 def etf_brand_of(name: str) -> str | None:
+    for old, new in _BRAND_ALIAS.items():          # 'TIMEFOLIO'가 'TIME'보다 먼저 걸려야 한다
+        if name.startswith(old):
+            return new
     for b in ETF_BRANDS:
-        if name.startswith(b):
-            return "TIMEFOLIO" if b == "TIME" else b
+        if name.startswith(b + " ") or name == b or (b != "1Q" and name.startswith(b)):
+            return b
     return None
 
 
@@ -698,7 +707,9 @@ YOUTUBE_CHANNELS = {
     # (@kb_am)도 ETF를 다루지만 일반 펀드 홍보가 섞여 ETF 브랜드 채널만 쓴다.
     "RISE": "UCZ9jozYXT6BXl2TchjNH8hw",        # RISE ETF (@rise_etf)
     "PLUS": "UCEznrN8oroicBCrwjSyvCDA",           # 한화자산운용 (PLUS ETF)
-    "TIMEFOLIO": "UCs7024kj-wa_c9Z5WgXbMFQ",      # TIME 액티브 ETF (타임폴리오)
+    "TIME": "UCs7024kj-wa_c9Z5WgXbMFQ",           # TIME 액티브 ETF (타임폴리오)
+    "KIWOOM": "UCVrJs3jj4ZCFIWPJ52a1NXg",         # 키움투자자산운용 키자TV (사이트 푸터 @kiwoomam)
+    "1Q": "UCOQH0D5VPAoeXsNqoJ93Ndw",             # 하나TV [하나자산운용] (사이트 푸터 @hana_asset)
 }
 
 _YT_NS = {
@@ -746,7 +757,7 @@ def _fetch_channel_videos(brand: str, channel_id: str, n: int = 3) -> list[dict]
 # 직전에 성공한 결과 — 일시적 스로틀로 화면이 통째로 비는 것을 막는다
 # 유튜브 RSS는 한 번에 여러 채널을 부르면 절반 가까이 404/500을 돌려준다. 재시도로도
 # 안 풀리는 IP 단위 제한이라(실측: 5회 재시도해도 9채널 중 4개 실패), 성공한 채널만
-# 파일에 남겨 다음 실행에서 재사용한다. 여러 번 돌면 8개 브랜드가 모두 채워진다.
+# 파일에 남겨 다음 실행에서 재사용한다. 여러 번 돌면 모든 브랜드가 채워진다.
 _YT_CACHE_PATH = Path(__file__).parent / "data" / "youtube_cache.json"
 _YT_LAST_GOOD: dict[str, list[dict]] = {}
 
@@ -782,7 +793,7 @@ def _channel_tasks() -> list[tuple[str, str]]:
 
 
 def fetch_youtube(n_per_channel: int = 3) -> dict[str, list[dict]]:
-    """8개 브랜드 유튜브 채널의 최신 영상 수집.
+    """모니터링 브랜드 유튜브 채널의 최신 영상 수집.
 
     동시 8개 요청은 유튜브 스로틀을 유발해 전 채널이 한꺼번에 비는 일이 있었다
     (실측: 15건 → 0건). 동시성을 낮추고, 실패한 채널은 직전 성공분으로 대체한다.
@@ -838,7 +849,9 @@ BRAND_BLOGS = {
     "RISE": "https://blog.rss.naver.com/riseetf.xml",
     "PLUS": "https://blog.rss.naver.com/hanwhaasset.xml",
     "HANARO": "https://blog.rss.naver.com/hanaro_etf.xml",
-    "TIMEFOLIO": "https://blog.rss.naver.com/timefolioetf.xml",
+    "TIME": "https://blog.rss.naver.com/timefolioetf.xml",
+    "KIWOOM": "https://blog.rss.naver.com/kiwoomammkt.xml",      # 키자매거진
+    "1Q": "https://blog.rss.naver.com/1qetf.xml",
 }
 
 _RSS_MONTH = {m: i + 1 for i, m in enumerate(
@@ -878,7 +891,7 @@ def _fetch_blog(brand: str, url: str, n: int = 6) -> list[dict]:
 
 
 def fetch_blogs(n_per_blog: int = 6) -> dict[str, list[dict]]:
-    """8개 브랜드 공식 블로그 최신 글을 병렬 수집. 실패 브랜드는 빈 리스트."""
+    """모니터링 브랜드 공식 블로그 최신 글을 병렬 수집. 실패 브랜드는 빈 리스트."""
     out: dict[str, list[dict]] = {}
     with ThreadPoolExecutor(max_workers=8) as ex:
         futures = {ex.submit(_fetch_blog, b, u, n_per_blog): b for b, u in BRAND_BLOGS.items()}
@@ -1250,10 +1263,11 @@ def fetch_regulation_news(query: str = "ETF 규제 자본시장법 개정", limi
 # 네이버 데이터랩 검색 트렌드
 # NAVER_CLIENT_ID / NAVER_CLIENT_SECRET 설정 시 실데이터, 미설정 시 데모
 # ══════════════════════════════════════════════
-DATALAB_GROUPS = ["KODEX", "TIGER", "ACE", "SOL", "HANARO", "RISE", "PLUS", "TIMEFOLIO"]
+DATALAB_GROUPS = list(ISSUERS)
 
 # 브랜드별 검색 키워드 — SOL·PLUS·ACE·RISE·TIGER는 단독어 오염이 심해(예: SOL=신한앱·솔라나)
-# 'ETF' 한정어를 사용, 고유 브랜드(KODEX·HANARO·TIMEFOLIO)만 단독 키워드 허용 (2026-07 실측)
+# 'ETF' 한정어를 사용, 고유 브랜드(KODEX·HANARO)만 단독 키워드 허용 (2026-07 실측)
+# TIME·KIWOOM·1Q도 단독어가 일반명사·증권사명과 겹쳐 'ETF'·운용사명으로 한정한다.
 DATALAB_KEYWORDS = {
     "KODEX": ["KODEX", "코덱스 ETF"],
     "TIGER": ["TIGER ETF", "타이거 ETF"],
@@ -1262,9 +1276,11 @@ DATALAB_KEYWORDS = {
     "HANARO": ["HANARO", "하나로 ETF"],
     "RISE": ["RISE ETF", "라이즈 ETF"],
     "PLUS": ["PLUS ETF", "플러스 ETF"],
-    "TIMEFOLIO": ["TIMEFOLIO", "타임폴리오"],
+    "TIME": ["TIME ETF", "타임폴리오"],
+    "KIWOOM": ["KIWOOM ETF", "키움투자자산운용"],
+    "1Q": ["1Q ETF", "하나자산운용"],
 }
-_DATALAB_ANCHOR = "KODEX"  # 데이터랩 요청당 그룹 5개 제한 → 2회 분할, 공통 앵커로 배율 보정
+_DATALAB_ANCHOR = "KODEX"  # 데이터랩 요청당 그룹 5개 제한 → 앵커+4개씩 나눠 받고 공통 앵커로 배율 보정
 
 
 def _demo_datalab(n_weeks: int = 12) -> pd.DataFrame:
@@ -1272,7 +1288,7 @@ def _demo_datalab(n_weeks: int = 12) -> pd.DataFrame:
     today = dt.date.today()
     rows = []
     base = {"KODEX": 82, "TIGER": 58, "ACE": 30, "SOL": 22, "HANARO": 18,
-            "RISE": 26, "PLUS": 12, "TIMEFOLIO": 14}
+            "RISE": 26, "PLUS": 12, "TIME": 14, "KIWOOM": 9, "1Q": 7}
     for g in DATALAB_GROUPS:
         level = base.get(g, 20)
         for i in range(n_weeks - 1, -1, -1):
@@ -1299,10 +1315,10 @@ def _datalab_batch(cid, csec, start, end, groups) -> dict[str, dict]:
 
 
 def fetch_datalab(client_id: str | None = None, client_secret: str | None = None) -> tuple[pd.DataFrame, bool]:
-    """네이버 데이터랩 주간 검색량 (8개 브랜드). 반환: (데이터, 실데이터 여부).
+    """네이버 데이터랩 주간 검색량 (모니터링 브랜드 전체). 반환: (데이터, 실데이터 여부).
 
     데이터랩은 요청당 키워드 그룹 5개 제한 + 요청마다 최대값=100으로 따로 정규화되므로,
-    두 요청에 공통 앵커(KODEX)를 넣고 앵커 수준이 일치하도록 2번째 배치를 배율 보정한다."""
+    요청마다 공통 앵커(KODEX)를 넣고 앵커 수준이 첫 요청과 같도록 나머지를 배율 보정한다."""
     cid = client_id or os.environ.get("NAVER_CLIENT_ID")
     csec = client_secret or os.environ.get("NAVER_CLIENT_SECRET")
     if not (cid and csec):
@@ -1312,25 +1328,19 @@ def fetch_datalab(client_id: str | None = None, client_secret: str | None = None
         end = today - dt.timedelta(days=today.weekday() + 1)  # 지난 일요일 — 미완결 주 왜곡 방지
         start = end - dt.timedelta(weeks=12)
         others = [b for b in DATALAB_GROUPS if b != _DATALAB_ANCHOR]
-        batch1 = [_DATALAB_ANCHOR] + others[:4]   # 앵커 + 4 (5개)
-        batch2 = [_DATALAB_ANCHOR] + others[4:]   # 앵커 + 나머지
-        d1 = _datalab_batch(cid, csec, start, end, batch1)
-        d2 = _datalab_batch(cid, csec, start, end, batch2)
+        # 앵커 + 4개씩 — 브랜드가 늘어도 요청당 5개 제한을 넘지 않는다(10개 → 3회)
+        batches = [[_DATALAB_ANCHOR] + others[i:i + 4] for i in range(0, len(others), 4)]
+        results = [_datalab_batch(cid, csec, start, end, b) for b in batches]
 
-        # 앵커 배율: batch1 기준으로 batch2를 맞춤
-        a1, a2 = d1[_DATALAB_ANCHOR], d2[_DATALAB_ANCHOR]
-        common = [p for p in a1 if p in a2 and a2[p] > 0]
-        k = (sum(a1[p] for p in common) / sum(a2[p] for p in common)) if common else 1.0
-
-        rows = []
-        for g in batch1:
-            for p, v in d1[g].items():
-                rows.append({"date": p, "group": g, "ratio": round(v, 2)})
-        for g in batch2:
-            if g == _DATALAB_ANCHOR:
-                continue  # 앵커는 batch1에서 이미 추가
-            for p, v in d2[g].items():
-                rows.append({"date": p, "group": g, "ratio": round(v * k, 2)})
+        a1 = results[0][_DATALAB_ANCHOR]
+        rows = [{"date": p, "group": _DATALAB_ANCHOR, "ratio": round(v, 2)} for p, v in a1.items()]
+        for batch, d in zip(batches, results):
+            a = d[_DATALAB_ANCHOR]
+            common = [p for p in a1 if p in a and a[p] > 0]
+            k = (sum(a1[p] for p in common) / sum(a[p] for p in common)) if common else 1.0
+            for g in batch[1:]:
+                for p, v in d[g].items():
+                    rows.append({"date": p, "group": g, "ratio": round(v * k, 2)})
         return pd.DataFrame(rows), True
     except Exception:
         return _demo_datalab(), False
@@ -1355,12 +1365,12 @@ ZSCORE_MIN_HIST = 8
 # ETF명 매칭은 '정확일치'만 허용 — 부분일치를 허용하면
 # 'KODEX 200커버드콜액티브'가 별개 상품인 'KODEX 200'에 붙어 분석이 오염된다(실측 확인).
 # 브랜드 접두 상품명 — 배너가 '무엇을' 주목하는지 뽑는 데 쓴다.
-# TIME은 TIMEFOLIO의 리브랜딩 표기라 함께 받는다.
+# TIME은 TIMEFOLIO의 리브랜딩 표기라 함께 받는다. KIWOOM·1Q는 2026-12 추가.
 # 브랜드 + (붙어 있는 수식어) + 공백 + 한 토큰.
 # 두 토큰을 받으면 'HANARO 미국AI광통신TOP10 미국'처럼 뒤 설명문까지 삼킨다.
 # 대신 'RISE미국 우주&로봇TOP2'처럼 브랜드에 글자가 붙는 표기를 흡수한다.
 _BRAND_PROD = re.compile(
-    r"(?:KODEX|TIGER|ACE|SOL|HANARO|RISE|PLUS|TIMEFOLIO|TIME)"
+    r"(?:KODEX|TIGER|ACE|SOL|HANARO|RISE|PLUS|TIMEFOLIO|TIME|KIWOOM|1Q)"
     r"[가-힣A-Za-z0-9&\+\.]*\s?[가-힣A-Za-z0-9&\+\.]+")
 
 
@@ -1372,7 +1382,7 @@ def banner_focus(title: str) -> str:
     if m:
         raw = re.sub(r"\s*ETF\s*$", "", m.group(0).strip())
         # 브랜드명만 남거나 'TIGER ETF' 꼴이면 상품 지목이 아니다
-        tail = re.sub(r"^(?:KODEX|TIGER|ACE|SOL|HANARO|RISE|PLUS|TIMEFOLIO|TIME)", "", raw).strip()
+        tail = re.sub(r"^(?:KODEX|TIGER|ACE|SOL|HANARO|RISE|PLUS|TIMEFOLIO|TIME|KIWOOM|1Q)", "", raw).strip()
         if len(tail) >= 2 and not tail.upper().startswith("ETF"):
             return raw
     for kw, pat in NEWS_KW_PATTERNS:
@@ -2827,7 +2837,9 @@ _ISSUER_NEWS_QUERY = {
     "HANARO": "HANARO ETF NH아문디",
     "RISE": "RISE ETF KB자산운용",
     "PLUS": "PLUS ETF 한화자산운용",
-    "TIMEFOLIO": "타임폴리오 ETF",
+    "TIME": "TIME ETF 타임폴리오",
+    "KIWOOM": "KIWOOM ETF 키움투자자산운용",
+    "1Q": "1Q ETF 하나자산운용",
 }
 
 
@@ -2860,7 +2872,7 @@ ISSUER_NEWS_STATUS: dict[str, str] = {}
 
 
 def fetch_issuer_news(n_per_issuer: int = 3) -> dict[str, list[dict]]:
-    """운용사 8개 브랜드의 최신 뉴스를 병렬 수집.
+    """모니터링 브랜드의 최신 뉴스를 병렬 수집.
 
     예전에는 제목이 data.py에 하드코딩돼 있어(예시 문구) 시간이 지나도 바뀌지
     않았다 — 다른 섹션이 전부 실데이터인데 여기만 데모로 남아 있었다.

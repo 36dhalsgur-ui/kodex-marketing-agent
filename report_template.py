@@ -406,7 +406,7 @@ def render_report(ctx: dict) -> str:
     <div><div class="eyebrow">KODEX ETF · Marketing Intelligence</div><h1>주간 마케팅 리포트</h1></div>
     <div class="mast-meta">{_esc(ctx['week'])} · <b>발행 {_esc(ctx['issued'])}</b><br>
       데이터 기준 {_esc(ctx['asof'])}<br>
-      KODEX 라인업 <b>{ctx['n_kodex']}종</b> · 경쟁 8개 브랜드</div>
+      KODEX 라인업 <b>{ctx['n_kodex']}종</b> · 점유율 상위 10개 브랜드 모니터링</div>
   </div>
 
   <div class="strip">

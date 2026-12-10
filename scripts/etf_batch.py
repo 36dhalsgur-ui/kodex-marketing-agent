@@ -147,7 +147,7 @@ def main():
     for tk, series in by_tk.items():
         nm = latest_name.get(tk, "")
         brand = brand_of(nm)
-        if not brand:                     # 8개 브랜드 외는 제외
+        if not brand:                     # 모니터링 브랜드(점유율 상위 10개) 외는 제외
             continue
         theme, market = classify(nm)
         wk_rows, prev_sh = [], None
@@ -290,7 +290,7 @@ def main():
         print(f"  구성종목 {n_has}종 확보 (해외 등 미제공 {len(hold) - n_has} · 실패 {h_fail})")
 
     # 라인업 공백 테마의 경쟁사 순자산 — 신규 출시 판단에 쓴다.
-    # 공백은 정의상 KODEX가 없는 테마라 위 목록(8개 브랜드)에 없을 수 있다.
+    # 공백은 정의상 KODEX가 없는 테마라 위 목록(모니터링 브랜드)에 없을 수 있다.
     # 이제 전 종목이 한 응답에 있으므로 이름으로 바로 찾는다.
     last_rows = {r.get("ISU_NM", ""): r for r in snaps[weeks_sorted[-1]]}
     gap_aum: dict[str, float] = {}

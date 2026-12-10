@@ -1144,7 +1144,7 @@ with tab_home:
     k4.markdown(
         f'<div class="kpi2"><div class="k">브랜드 신규 영상 · 02</div>'
         f'<div class="v">{_yt_week}건</div>'
-        f'<div class="s">8개 브랜드 · 최근 7일</div></div>', unsafe_allow_html=True)
+        f'<div class="s">{len(D.ISSUERS)}개 브랜드 · 최근 7일</div></div>', unsafe_allow_html=True)
     st.write("")
 
     # ── 워크플로 — 카드로 두면 시장 현황과 같은 위계로 읽혀 이번 주 상황을 가린다.
@@ -1152,7 +1152,7 @@ with tab_home:
     st.write("")
     _tabs_info = [
         ("①", "시장 트렌드", "섹터 국면·수익률·검색량으로 방향 진단"),
-        ("②", "채널 모니터링", "8개 브랜드 배너·유튜브·블로그로 경쟁 마케팅 감지"),
+        ("②", "채널 모니터링", "점유율 상위 10개 브랜드 배너·유튜브·블로그로 경쟁 마케팅 감지"),
         ("③", "마케팅 효과 측정", "감지된 캠페인의 자금 유입 효과를 DiD로 검증"),
         ("④", "주간 리포트", "종합 브리핑·다음 주 액션 도출"),
         ("⑤", "규제 동향", "금융위 발표·법령 시행일 점검"),
@@ -1926,7 +1926,7 @@ with tab_channel:
             f'01이 <b>지금 무엇을 걸어놨는지</b>를 본다면, 여기서는 그 캠페인이 '
             f'<b>언제 시작해 언제 끝나는지</b>를 봅니다. 집행 기간이 명시돼 있어 '
             f'③ 효과 측정에서 집행 시점을 정의하는 데 가장 적합한 신호입니다. '
-            f'8개 브랜드 전부에서 수집하며, 진행 중인 건이 있는 브랜드만 싣습니다.</div>',
+            f'{len(D.ISSUERS)}개 브랜드 전부에서 수집하며, 진행 중인 건이 있는 브랜드만 싣습니다.</div>',
             unsafe_allow_html=True)
         # 진행 중이 없는 브랜드는 카드를 만들지 않는다 — '진행 중 0건'만 적힌 빈 카드가
         # 늘어나면 정작 걸려 있는 캠페인이 묻힌다. 대신 아래 한 줄로 확인 사실만 남긴다.
@@ -1961,7 +1961,7 @@ with tab_channel:
                     f'진행 중 {len(_live)}건</span></div>'
                     f'{_rows}</div>', unsafe_allow_html=True)
         elif _ev_brands:
-            st.info("진행 중인 이벤트가 없습니다 — 8개 브랜드 모두 확인했습니다.")
+            st.info(f"진행 중인 이벤트가 없습니다 — {len(D.ISSUERS)}개 브랜드 모두 확인했습니다.")
         else:
             st.info("이벤트 데이터가 없습니다 — `python scripts/channel_batch.py` 실행 후 커밋하면 표시됩니다.")
         if _ev_none:
@@ -1987,7 +1987,7 @@ with tab_channel:
 
         # ── ③ 공식 유튜브 — 최신 영상 (썸네일 그리드)
         st.markdown('<hr class="sec-divider">', unsafe_allow_html=True)
-        sub_header("03", "공식 유튜브 — 최신 영상", "8개 브랜드 채널 RSS 실시간 · 브랜드별 최신 1건")
+        sub_header("03", "공식 유튜브 — 최신 영상", f"{len(D.ISSUERS)}개 브랜드 채널 RSS 실시간 · 브랜드별 최신 1건")
 
         def yt_video_card(v: dict) -> str:
             views = f"{v['views']:,}회" if v["views"] else "조회수 비공개"
@@ -1999,19 +1999,20 @@ with tab_channel:
                 f'<div class="yt-meta">{views} · {v["published"]}</div></div></div>'
             )
 
-        latest = [vids[0] for vids in youtube.values() if vids]
+        # 카드 순서는 점유율 순(ISSUERS) — 딕셔너리 등록 순으로 두면 탭마다 순서가 달라진다
+        latest = [youtube[b][0] for b in D.ISSUERS if youtube.get(b)]
         if latest:
-            for row_start in range(0, len(latest), 4):
-                cols = st.columns(4, gap="medium")
-                for col, v in zip(cols, latest[row_start : row_start + 4]):
+            for row_start in range(0, len(latest), 5):       # 10개 브랜드 = 5열 × 2줄
+                cols = st.columns(5, gap="medium")
+                for col, v in zip(cols, latest[row_start : row_start + 5]):
                     col.markdown(yt_video_card(v), unsafe_allow_html=True)
                 st.write("")
             all_videos = [v for vids in youtube.values() for v in vids]
-            top_view = sorted(all_videos, key=lambda v: -v["views"])[:8]
-            with st.expander("조회수 TOP 8 전체 보기"):
-                for row_start in range(0, len(top_view), 4):
-                    cols = st.columns(4, gap="medium")
-                    for col, v in zip(cols, top_view[row_start : row_start + 4]):
+            top_view = sorted(all_videos, key=lambda v: -v["views"])[:10]
+            with st.expander("조회수 TOP 10 전체 보기"):
+                for row_start in range(0, len(top_view), 5):
+                    cols = st.columns(5, gap="medium")
+                    for col, v in zip(cols, top_view[row_start : row_start + 5]):
                         col.markdown(yt_video_card(v), unsafe_allow_html=True)
             _yt_fail = getattr(D, "YOUTUBE_STATUS", {})
             if _yt_fail:
@@ -2081,7 +2082,7 @@ with tab_channel:
         BRAND_ACCENT = {
             "KODEX": BRAND, "TIGER": "#E88D2A", "ACE": "#C0392B", "SOL": "#2E86C1",
             "HANARO": "#27AE60", "RISE": "#C89312", "PLUS": "#D9480F",
-            "TIMEFOLIO": "#5B6478",
+            "TIME": "#5B6478", "KIWOOM": "#B5006A", "1Q": "#00857C",
         }
 
         def issuer_news_card(issuer: str) -> str:
@@ -2107,9 +2108,9 @@ with tab_channel:
                 f'letter-spacing:.04em;margin-bottom:6px;">{issuer}</div>'
                 f'{body}</div>')
 
-        for row_start in range(0, len(D.ISSUERS), 4):
-            row_cols = st.columns(4, gap="medium")
-            for col, issuer in zip(row_cols, D.ISSUERS[row_start : row_start + 4]):
+        for row_start in range(0, len(D.ISSUERS), 5):
+            row_cols = st.columns(5, gap="medium")
+            for col, issuer in zip(row_cols, D.ISSUERS[row_start : row_start + 5]):
                 col.markdown(issuer_news_card(issuer), unsafe_allow_html=True)
             st.write("")
         if _in_fail:
@@ -2124,7 +2125,8 @@ with tab_channel:
         fig_dl = go.Figure()
         palette = {
             "KODEX": NAVY, "TIGER": "#E88D2A", "ACE": "#C0392B", "SOL": "#2E86C1",
-            "HANARO": "#27AE60", "RISE": "#C89312", "PLUS": "#D9480F", "TIMEFOLIO": "#7D8597",
+            "HANARO": "#27AE60", "RISE": "#C89312", "PLUS": "#D9480F", "TIME": "#7D8597",
+            "KIWOOM": "#B5006A", "1Q": "#00857C",
         }
         for g in D.DATALAB_GROUPS:
             sub = datalab_df[datalab_df["group"] == g]
@@ -2135,7 +2137,7 @@ with tab_channel:
         fig_dl = base_layout(fig_dl, height=320)
         fig_dl.update_layout(yaxis_title="검색량 지수", legend=dict(orientation="h"))
         st.plotly_chart(fig_dl, use_container_width=True)
-        st.caption("네이버 데이터랩 주간 검색량 · 8개 브랜드 · KODEX 앵커로 2개 요청 배율 보정 · 브랜드명 오염이 심한 SOL·PLUS 등은 'ETF' 한정 키워드 사용")
+        st.caption(f"네이버 데이터랩 주간 검색량 · {len(D.DATALAB_GROUPS)}개 브랜드 · 요청당 5개 제한이라 KODEX를 공통 앵커로 나눠 받아 배율 보정 · 브랜드명 오염이 심한 SOL·PLUS·TIME 등은 'ETF'·운용사명 한정 키워드 사용")
 
 # ──────────────────────────────────────────────
 # ③ 마케팅 효과 측정 — DiD (KODEX 중심 재설계)
@@ -2719,7 +2721,7 @@ with tab_report:
         emerging = {
             "섹터": top["섹터"], "kodex": top["kodex"] or "KODEX 보유 상품",
             "배지": f"착수 {len(_launch)}건" if len(_launch) > 1 else "착수 대상",
-            "peer_note": top["근거"] + " · 경쟁 8개 브랜드 모두 해당 섹터 캠페인 미집행.",
+            "peer_note": top["근거"] + f" · 경쟁 {len(D.ISSUERS) - 1}개 브랜드 모두 해당 섹터 캠페인 미집행.",
         }
     elif emerging_all:
         top = emerging_all[0]
