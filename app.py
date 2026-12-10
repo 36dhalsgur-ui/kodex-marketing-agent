@@ -2189,396 +2189,391 @@ with tab_did:
             f'<div class="card" style="padding:8px 16px;">{"".join(ev_row(e) for e in campaigns[:8])}</div>',
             unsafe_allow_html=True)
     else:
-        st.info("측정할 이벤트가 없습니다 — 리워드를 건 매수·인증 이벤트가 감지되지 않았습니다.")
+        st.info("현재 진행 중인 KODEX 이벤트가 없습니다 — 이벤트가 시작되면 자동으로 효과 측정을 시작합니다.")
     st.write("")
 
-    st.markdown('<hr class="sec-divider">', unsafe_allow_html=True)
-    sub_header("02", "분석 대상 지정", "처치군 ETF와 집행 주차 · 비교할 대조군")
+    # 진행 중 KODEX 이벤트가 없으면 측정하지 않는다. 예전에는 KODEX 200을 임의로
+    # 처치군으로 잡아 '수동 지정' DiD를 그렸는데, 캡처하면 실제 분석처럼 읽혀 뺐다.
+    if not usable:
+        if campaigns:
+            st.info("진행 중인 이벤트의 대상 ETF가 순매수 데이터에 아직 없어 측정할 수 없습니다 — "
+                    "다음 주간 수집에 반영되면 자동으로 측정을 시작합니다.")
+    else:
+        st.markdown('<hr class="sec-divider">', unsafe_allow_html=True)
+        sub_header("02", "분석 대상 지정", "처치군 ETF와 집행 주차 · 비교할 대조군")
 
-    # ── 분석할 캠페인 선택 (처치 ETF + 개입 주차가 함께 결정된다)
-    manual_mode = False
-    if usable:
+        # ── 분석할 캠페인 선택 (처치 ETF + 개입 주차가 함께 결정된다)
         # 라벨은 ETF 이름만 — 개입 주차·채널은 아래 캡션과 01 목록에 이미 있다
         labels = [e["표기명"] for e in usable]
         pick = st.selectbox("분석할 마케팅 이벤트", labels,
                             help="선택한 이벤트의 ETF가 처치군이 되고, 그 이벤트를 집행한 주가 비교 기준 시점이 됩니다")
         ev = usable[labels.index(pick)]
         treat, event_week = ev["ETF"], ev["주차"]
-    else:
-        st.warning(
-            "분석 가능한 캠페인이 없습니다 — 캠페인 대상 ETF가 순매수 유니버스에 없습니다. "
-            "실제 KODEX 라인업·순매수 실데이터를 연동하면 해소됩니다. 아래는 수동 지정 모드입니다."
+
+        # 신규 상장 종목은 Δ를 낼 직전 주가 없어 주차=None 한 줄로 들어온다. 걸러내지
+        # 않으면 아래 대체 주차가 None이 되고, 사유 문구의 '수집 구간'도 어긋난다.
+        weeks_avail = [w for w in dict.fromkeys(netbuy_df["주차"]) if isinstance(w, str)]
+        if event_week not in weeks_avail:   # 순매수 데이터에 없는 주차면 최신 주차로 대체
+            event_week = weeks_avail[-1]
+
+        _uni = universe_frame(netbuy_df)
+        # 테마·기초시장이 같다는 건 '그럴듯한 이유'일 뿐 검증이 아니다.
+        # 개입 이전 구간에서 실제로 나란히 움직였는지 확인하고 그 결과로 채택한다.
+        _diag, auto_controls, _, _pt = did_verified(netbuy_df, _uni, treat, event_week)
+        ctrl_options = (sorted(_uni[_uni["운용사"] != "KODEX"]["종목명"].unique()) if _uni is not None
+                        else sorted(n for n, _, i in D.ETF_UNIVERSE if i != "KODEX"))
+        controls = st.multiselect(
+            "대조군 — 자동 선정된 경쟁 ETF (수정 가능)",
+            options=ctrl_options,
+            default=auto_controls,
         )
-        manual_mode = True
-        treat = st.selectbox("처치군 — 마케팅한 KODEX ETF (수동)", kodex_list(netbuy_df))
-        event_week = sel_week
+        st.caption(f"처치군 **{treat}** · 이벤트 집행 **{event_week}**  (감지된 마케팅 집행 시점 기준)")
+        if len(controls) == 1:
+            # 유사성 기준(겹침 70%)을 조이면 대조군이 1종만 남는 테마가 생긴다.
+            # 1종이면 그 경쟁사가 같은 주에 자기 이벤트를 걸 때 희석 없이 오염된다.
+            st.caption(f"⚠ 대조군이 **{controls[0]}** 1종입니다 — 이 경쟁사가 같은 주에 자체 "
+                       "이벤트를 집행하면 결과가 오염될 수 있습니다. ② 채널 모니터링에서 "
+                       "해당 운용사의 이벤트 유무를 확인하고 해석하세요.")
 
-    # 신규 상장 종목은 Δ를 낼 직전 주가 없어 주차=None 한 줄로 들어온다. 걸러내지
-    # 않으면 아래 대체 주차가 None이 되고, 사유 문구의 '수집 구간'도 어긋난다.
-    weeks_avail = [w for w in dict.fromkeys(netbuy_df["주차"]) if isinstance(w, str)]
-    if event_week not in weeks_avail:   # 순매수 데이터에 없는 주차면 최신 주차로 대체
-        event_week = weeks_avail[-1]
+        # ── 평행추세 진단 — DiD의 가정이 성립하는지 보여준다
+        if len(_diag):
+            _V = {"양호": ("#1E7A55", "#EAF7EF"), "약함": ("#B0801F", "#FDF6E7"),
+                  "부적합": (RED, "#FDECEB"), "검증 불가": (MUTED, "#F2F4F7")}
+            _n_bad = int((_diag["판정"] == "부적합").sum())
+            _n_untested = int((_diag["판정"] == "검증 불가").sum())
+            _rows = ""
+            for _, r in _diag.iterrows():
+                _c, _bg = _V.get(r["판정"], (MUTED, "#F2F4F7"))
+                _used = r["종목명"] in controls
+                _corr = "—" if pd.isna(r["상관"]) else f'{r["상관"]:+.2f}'
+                _rows += (
+                    f'<tr style="opacity:{"1" if _used else "0.45"};">'
+                    f'<td style="padding:6px 10px;font-size:0.82rem;">{r["종목명"]}</td>'
+                    f'<td class="num" style="padding:6px 10px;font-size:0.82rem;">{_corr}</td>'
+                    + '<td class="num" style="padding:6px 10px;font-size:0.82rem;">'
+                    + ("—" if pd.isna(r["평행오차"]) else f'{r["평행오차"]:.2f}') + '</td>'
+                    f'<td class="num" style="padding:6px 10px;font-size:0.82rem;">{r["순자산"]:,.0f}억</td>'
+                    f'<td style="padding:6px 10px;text-align:right;">'
+                    f'<span style="font-size:0.68rem;font-weight:700;color:{_c};background:{_bg};'
+                    f'border-radius:4px;padding:2px 8px;">{r["판정"]}</span></td></tr>')
+            _PV = {"양호": ("#1E7A55", "#EAF7EF"), "약함": ("#B0801F", "#FDF6E7"),
+                   "부적합": (RED, "#FDECEB"), "검증 불가": (MUTED, "#F2F4F7")}
+            _pc, _pbg = _PV.get(_pt["판정"], (MUTED, "#F2F4F7"))
+            with st.expander(
+                    f"평행추세 진단 — {_pt['판정']} · 대조군 {len(controls)}종 합산",
+                    expanded=False):
+                st.markdown(
+                    f'<div style="font-size:0.76rem;color:{MUTED};line-height:1.65;margin-bottom:12px;">'
+                    f'DiD는 <b>"마케팅이 없었다면 처치군도 대조군과 같은 방향으로 움직였을 것"</b>을 가정합니다. '
+                    f'이 가정은 <b>이벤트 집행 이전 DiD가 0 근처에서 안정적인가</b>로 직접 확인합니다 — '
+                    f'집행 전부터 대조군보다 앞서 있었다면 그 차이는 마케팅 효과가 아니라 원래의 추세입니다.<br>'
+                    f'DiD가 실제로 쓰는 <b>순자산 가중 합산 대조군</b>에 대해 재므로 검증 대상과 계산 대상이 같습니다.</div>'
+                    + (f'<div style="display:flex;gap:10px;margin-bottom:14px;">'
+                       f'<div style="flex:1;border:1px solid {LINE};border-radius:8px;padding:10px 12px;">'
+                       f'<div style="font-size:0.66rem;color:{FAINT};font-weight:700;">집행 전 DiD 평균</div>'
+                       f'<div style="font-size:1.05rem;font-weight:800;color:{INK};">{_pt["평균"]:+.2f}%p</div></div>'
+                       f'<div style="flex:1;border:1px solid {LINE};border-radius:8px;padding:10px 12px;">'
+                       f'<div style="font-size:0.66rem;color:{FAINT};font-weight:700;">주간 변동폭</div>'
+                       f'<div style="font-size:1.05rem;font-weight:800;color:{INK};">±{_pt["표준편차"]:.2f}%p</div></div>'
+                       f'<div style="flex:1;border:1px solid {_pbg};background:{_pbg};border-radius:8px;padding:10px 12px;">'
+                       f'<div style="font-size:0.66rem;color:{FAINT};font-weight:700;">'
+                       f'비율 (기준 {D.PRETREND_MAX:.2f} 이하)</div>'
+                       f'<div style="font-size:1.05rem;font-weight:800;color:{_pc};">{_pt["비율"]:.2f} · {_pt["판정"]}</div>'
+                       f'</div></div>'
+                       if _pt["가능"] else
+                       f'<div style="font-size:0.78rem;color:{MUTED};margin-bottom:12px;">'
+                       f'{_pt["사유"]}</div>')
+                    + (f'<div style="font-size:0.76rem;color:{MUTED};margin-bottom:10px;">{_pt["사유"]}</div>'
+                       if _pt.get("사유") and _pt["가능"] else "")
+                    + f'<div style="font-size:0.7rem;color:{FAINT};margin-bottom:6px;">'
+                      f'아래 Δ상관은 후보별 참고 지표입니다 — 순유입은 종목 간 상관이 원래 낮아 '
+                      f'채택 기준으로는 쓰지 않습니다.</div>'
+                    f'<table class="sig-table"><thead><tr>'
+                    f'<th>후보</th><th class="num">Δ상관</th><th class="num">평행오차</th>'
+                    f'<th class="num">순자산</th><th style="text-align:right;">판정</th>'
+                    f'</tr></thead><tbody>{_rows}</tbody></table>',
+                    unsafe_allow_html=True)
+                if _n_untested == len(_diag):
+                    _why = next((r for r in _diag.get("사유", pd.Series(dtype=str)) if r), "")
+                    st.info(f"평행추세를 검증할 수 없습니다 — {_why}\n\n"
+                            "아래 DiD 값은 **가정이 확인되지 않은 상태**의 참고치입니다.")
 
-    _uni = universe_frame(netbuy_df)
-    # 테마·기초시장이 같다는 건 '그럴듯한 이유'일 뿐 검증이 아니다.
-    # 개입 이전 구간에서 실제로 나란히 움직였는지 확인하고 그 결과로 채택한다.
-    _diag, auto_controls, _, _pt = did_verified(netbuy_df, _uni, treat, event_week)
-    ctrl_options = (sorted(_uni[_uni["운용사"] != "KODEX"]["종목명"].unique()) if _uni is not None
-                    else sorted(n for n, _, i in D.ETF_UNIVERSE if i != "KODEX"))
-    controls = st.multiselect(
-        "대조군 — 자동 선정된 경쟁 ETF (수정 가능)",
-        options=ctrl_options,
-        default=auto_controls,
-    )
-    st.caption(f"처치군 **{treat}** · 이벤트 집행 **{event_week}**"
-               + ("  (수동 지정 — 실제 마케팅 여부는 검증되지 않음)" if manual_mode
-                  else "  (감지된 마케팅 집행 시점 기준)"))
-    if len(controls) == 1:
-        # 유사성 기준(겹침 70%)을 조이면 대조군이 1종만 남는 테마가 생긴다.
-        # 1종이면 그 경쟁사가 같은 주에 자기 이벤트를 걸 때 희석 없이 오염된다.
-        st.caption(f"⚠ 대조군이 **{controls[0]}** 1종입니다 — 이 경쟁사가 같은 주에 자체 "
-                   "이벤트를 집행하면 결과가 오염될 수 있습니다. ② 채널 모니터링에서 "
-                   "해당 운용사의 이벤트 유무를 확인하고 해석하세요.")
+        _w = (_uni.drop_duplicates("종목명").set_index("종목명")["순자산"].to_dict()
+              if _uni is not None and "순자산" in _uni.columns else None)
+        series = D.did_series(netbuy_df, treat, controls, weights=_w)
+        # 측정 시점은 '집행 기간 안 가장 최근 주'다. 집행 시작 주만 재면 6월에 시작한
+        # 이벤트가 10주 뒤에도 6월 값을 보고한다. ④와 같은 함수를 써서 두 탭이
+        # 다른 숫자를 말하지 않게 한다.
+        _end_wk = D.week_label_of(ev.get("종료") or "")
+        sc = D.did_latest(netbuy_df, treat, controls, event_week,
+                          end_week=_end_wk or None, weights=_w, week_order=weeks_avail)
+        if not sc.get("available"):
+            # 집행 전 구간이 없어 사건연구가 안 되는 건은 기존 경로로 사유를 받는다
+            sc = D.did_score(series, event_week)
+        measure_week = sc.get("week", event_week)
 
-    # ── 평행추세 진단 — DiD의 가정이 성립하는지 보여준다
-    if len(_diag):
-        _V = {"양호": ("#1E7A55", "#EAF7EF"), "약함": ("#B0801F", "#FDF6E7"),
-              "부적합": (RED, "#FDECEB"), "검증 불가": (MUTED, "#F2F4F7")}
-        _n_bad = int((_diag["판정"] == "부적합").sum())
-        _n_untested = int((_diag["판정"] == "검증 불가").sum())
-        _rows = ""
-        for _, r in _diag.iterrows():
-            _c, _bg = _V.get(r["판정"], (MUTED, "#F2F4F7"))
-            _used = r["종목명"] in controls
-            _corr = "—" if pd.isna(r["상관"]) else f'{r["상관"]:+.2f}'
-            _rows += (
-                f'<tr style="opacity:{"1" if _used else "0.45"};">'
-                f'<td style="padding:6px 10px;font-size:0.82rem;">{r["종목명"]}</td>'
-                f'<td class="num" style="padding:6px 10px;font-size:0.82rem;">{_corr}</td>'
-                + '<td class="num" style="padding:6px 10px;font-size:0.82rem;">'
-                + ("—" if pd.isna(r["평행오차"]) else f'{r["평행오차"]:.2f}') + '</td>'
-                f'<td class="num" style="padding:6px 10px;font-size:0.82rem;">{r["순자산"]:,.0f}억</td>'
-                f'<td style="padding:6px 10px;text-align:right;">'
-                f'<span style="font-size:0.68rem;font-weight:700;color:{_c};background:{_bg};'
-                f'border-radius:4px;padding:2px 8px;">{r["판정"]}</span></td></tr>')
-        _PV = {"양호": ("#1E7A55", "#EAF7EF"), "약함": ("#B0801F", "#FDF6E7"),
-               "부적합": (RED, "#FDECEB"), "검증 불가": (MUTED, "#F2F4F7")}
-        _pc, _pbg = _PV.get(_pt["판정"], (MUTED, "#F2F4F7"))
-        with st.expander(
-                f"평행추세 진단 — {_pt['판정']} · 대조군 {len(controls)}종 합산",
-                expanded=False):
-            st.markdown(
-                f'<div style="font-size:0.76rem;color:{MUTED};line-height:1.65;margin-bottom:12px;">'
-                f'DiD는 <b>"마케팅이 없었다면 처치군도 대조군과 같은 방향으로 움직였을 것"</b>을 가정합니다. '
-                f'이 가정은 <b>이벤트 집행 이전 DiD가 0 근처에서 안정적인가</b>로 직접 확인합니다 — '
-                f'집행 전부터 대조군보다 앞서 있었다면 그 차이는 마케팅 효과가 아니라 원래의 추세입니다.<br>'
-                f'DiD가 실제로 쓰는 <b>순자산 가중 합산 대조군</b>에 대해 재므로 검증 대상과 계산 대상이 같습니다.</div>'
-                + (f'<div style="display:flex;gap:10px;margin-bottom:14px;">'
-                   f'<div style="flex:1;border:1px solid {LINE};border-radius:8px;padding:10px 12px;">'
-                   f'<div style="font-size:0.66rem;color:{FAINT};font-weight:700;">집행 전 DiD 평균</div>'
-                   f'<div style="font-size:1.05rem;font-weight:800;color:{INK};">{_pt["평균"]:+.2f}%p</div></div>'
-                   f'<div style="flex:1;border:1px solid {LINE};border-radius:8px;padding:10px 12px;">'
-                   f'<div style="font-size:0.66rem;color:{FAINT};font-weight:700;">주간 변동폭</div>'
-                   f'<div style="font-size:1.05rem;font-weight:800;color:{INK};">±{_pt["표준편차"]:.2f}%p</div></div>'
-                   f'<div style="flex:1;border:1px solid {_pbg};background:{_pbg};border-radius:8px;padding:10px 12px;">'
-                   f'<div style="font-size:0.66rem;color:{FAINT};font-weight:700;">'
-                   f'비율 (기준 {D.PRETREND_MAX:.2f} 이하)</div>'
-                   f'<div style="font-size:1.05rem;font-weight:800;color:{_pc};">{_pt["비율"]:.2f} · {_pt["판정"]}</div>'
-                   f'</div></div>'
-                   if _pt["가능"] else
-                   f'<div style="font-size:0.78rem;color:{MUTED};margin-bottom:12px;">'
-                   f'{_pt["사유"]}</div>')
-                + (f'<div style="font-size:0.76rem;color:{MUTED};margin-bottom:10px;">{_pt["사유"]}</div>'
-                   if _pt.get("사유") and _pt["가능"] else "")
-                + f'<div style="font-size:0.7rem;color:{FAINT};margin-bottom:6px;">'
-                  f'아래 Δ상관은 후보별 참고 지표입니다 — 순유입은 종목 간 상관이 원래 낮아 '
-                  f'채택 기준으로는 쓰지 않습니다.</div>'
-                f'<table class="sig-table"><thead><tr>'
-                f'<th>후보</th><th class="num">Δ상관</th><th class="num">평행오차</th>'
-                f'<th class="num">순자산</th><th style="text-align:right;">판정</th>'
-                f'</tr></thead><tbody>{_rows}</tbody></table>',
-                unsafe_allow_html=True)
-            if _n_untested == len(_diag):
-                _why = next((r for r in _diag.get("사유", pd.Series(dtype=str)) if r), "")
-                st.info(f"평행추세를 검증할 수 없습니다 — {_why}\n\n"
-                        "아래 DiD 값은 **가정이 확인되지 않은 상태**의 참고치입니다.")
+        st.markdown('<hr class="sec-divider">', unsafe_allow_html=True)
+        sub_header("03", "진단 결과")
 
-    _w = (_uni.drop_duplicates("종목명").set_index("종목명")["순자산"].to_dict()
-          if _uni is not None and "순자산" in _uni.columns else None)
-    series = D.did_series(netbuy_df, treat, controls, weights=_w)
-    # 측정 시점은 '집행 기간 안 가장 최근 주'다. 집행 시작 주만 재면 6월에 시작한
-    # 이벤트가 10주 뒤에도 6월 값을 보고한다. ④와 같은 함수를 써서 두 탭이
-    # 다른 숫자를 말하지 않게 한다.
-    _end_wk = D.week_label_of(ev.get("종료") or "") if not manual_mode else ""
-    sc = D.did_latest(netbuy_df, treat, controls, event_week,
-                      end_week=_end_wk or None, weights=_w, week_order=weeks_avail)
-    if not sc.get("available"):
-        # 집행 전 구간이 없어 사건연구가 안 되는 건은 기존 경로로 사유를 받는다
-        sc = D.did_score(series, event_week)
-    measure_week = sc.get("week", event_week)
-
-    st.markdown('<hr class="sec-divider">', unsafe_allow_html=True)
-    sub_header("03", "진단 결과")
-
-    d1, d2 = st.columns([7, 5], gap="large")
-    with d1:
-        # 처치군 + 대조군만 그린다. 예전에는 전 종목 유입강도 TOP N을 띄웠는데,
-        # 선택한 캠페인과 무관한 목록이라 '진단 결과'라는 자리에 겉돌았다.
-        # 같은 자리에 비교 대상만 두면 DiD 숫자가 왜 그 값인지 막대로 읽힌다.
-        _cmp = [treat] + list(controls)
-        # 차트는 측정 주 기준이어야 한다. 예전에는 사이드바에서 고른 주(wk)의
-        # 값을 그리면서 제목엔 집행 주차를 적어, 둘이 다르면 제목이 거짓이 됐다.
-        _mw = netbuy_df[netbuy_df["주차"] == measure_week].dropna(subset=["매수강도"])
-        _cw = _mw[_mw["종목명"].isin(_cmp)].set_index("종목명")
-        _rows_c = [(n, float(_cw.loc[n, "매수강도"]))
-                   for n in _cmp if n in _cw.index and pd.notna(_cw.loc[n, "매수강도"])]
-        if _rows_c:
-            _rows_c.sort(key=lambda x: x[1])
-            _names = [n for n, _ in _rows_c]
-            _vals = [v for _, v in _rows_c]
-            _colors = [NAVY if n == treat else "#D5DBE7" for n in _names]
-            _aum = [float(_cw.loc[n, "순자산"]) if pd.notna(_cw.loc[n, "순자산"]) else 0
-                    for n in _names]
-            _flow = [float(_cw.loc[n, "순매수액"]) if pd.notna(_cw.loc[n, "순매수액"]) else 0
-                     for n in _names]
-            fig_cmp = go.Figure(go.Bar(
-                x=_vals, y=_names, orientation="h", marker_color=_colors,
-                text=[f"{v:+.2f}%" for v in _vals], textposition="outside", cliponaxis=False,
-                customdata=list(zip(_flow, _aum)),
-                hovertemplate="%{y}<br>유입강도 %{x:.2f}%"
-                              "<br>순유입 %{customdata[0]:,.0f}억"
-                              "<br>순자산 %{customdata[1]:,.0f}억<extra></extra>"))
-            fig_cmp = base_layout(fig_cmp, height=max(300, len(_names) * BAR_ROW_PX + CHART_CHROME_PX))
-            fig_cmp.update_layout(title=dict(
-                text=f"{measure_week} 처치군 vs 대조군 유입강도", font=dict(size=15)))
-            _lo, _hi = min(_vals + [0]), max(_vals + [0])
-            fig_cmp.update_xaxes(ticksuffix="%", range=[_lo * 1.3 - 1, _hi * 1.3 + 1])
-            st.plotly_chart(fig_cmp, use_container_width=True)
-            st.caption("진한 남색 = 처치군, 회색 = 대조군, "
-                       "DiD는 Δ처치군에서 Δ대조군의 순자산 가중평균을 뺀 값")
-        else:
-            st.info(f"{measure_week}에 처치군·대조군의 유입 데이터가 없습니다.")
-
-    with d2:
-        st.markdown(
-            f'<div style="font-size:0.9rem;font-weight:800;color:{INK};margin-bottom:8px;">'
-            f'DiD 진단 <span style="font-size:0.72rem;color:{FAINT};font-weight:600;">'
-            f'8주 베이스라인 대비</span></div>', unsafe_allow_html=True)
-        # 베이스라인이 없으면 STEP 카드를 아예 그리지 않는다. 예전에는 같은 '측정 불가'가
-        # 라벨·값·사유·문단·캡션·STEP1·STEP2로 일곱 번 반복됐다.
-        no_baseline = sc.get("did") is None and sc.get("delta_treat") is None and sc.get("fallback")
-        if no_baseline:
-            _pw, _pn = sc.get("pre_weeks", 0), sc.get("pre_need", D.MIN_BASELINE_ACTIVE)
-            # 사유는 셋이고, 뭉치면 앞뒤가 안 맞는 문장이 나온다. 한 줄씩 짧게.
-            #   ① 상장이 이벤트와 같은 주 — '이전'이 아예 없다
-            #   ② 상장이 수집 구간 안이라 이력이 짧다
-            #   ③ 수집 구간이 이벤트 직전에 시작 — '이전'이 짧다
-            _listed = netbuy_df.loc[netbuy_df["종목명"] == treat, "첫주차"].dropna()
-            _listed = _listed.iloc[0] if len(_listed) else None
-            if _listed == event_week:
-                _why = f'이 ETF는 이벤트와 같은 주(<b>{_listed}</b>)에 상장했습니다.'
-            elif _listed:
-                _why = f'이 ETF는 <b>{_listed}</b>에 상장해 이벤트 앞이 {_pw}주뿐입니다.'
+        d1, d2 = st.columns([7, 5], gap="large")
+        with d1:
+            # 처치군 + 대조군만 그린다. 예전에는 전 종목 유입강도 TOP N을 띄웠는데,
+            # 선택한 캠페인과 무관한 목록이라 '진단 결과'라는 자리에 겉돌았다.
+            # 같은 자리에 비교 대상만 두면 DiD 숫자가 왜 그 값인지 막대로 읽힌다.
+            _cmp = [treat] + list(controls)
+            # 차트는 측정 주 기준이어야 한다. 예전에는 사이드바에서 고른 주(wk)의
+            # 값을 그리면서 제목엔 집행 주차를 적어, 둘이 다르면 제목이 거짓이 됐다.
+            _mw = netbuy_df[netbuy_df["주차"] == measure_week].dropna(subset=["매수강도"])
+            _cw = _mw[_mw["종목명"].isin(_cmp)].set_index("종목명")
+            _rows_c = [(n, float(_cw.loc[n, "매수강도"]))
+                       for n in _cmp if n in _cw.index and pd.notna(_cw.loc[n, "매수강도"])]
+            if _rows_c:
+                _rows_c.sort(key=lambda x: x[1])
+                _names = [n for n, _ in _rows_c]
+                _vals = [v for _, v in _rows_c]
+                _colors = [NAVY if n == treat else "#D5DBE7" for n in _names]
+                _aum = [float(_cw.loc[n, "순자산"]) if pd.notna(_cw.loc[n, "순자산"]) else 0
+                        for n in _names]
+                _flow = [float(_cw.loc[n, "순매수액"]) if pd.notna(_cw.loc[n, "순매수액"]) else 0
+                         for n in _names]
+                fig_cmp = go.Figure(go.Bar(
+                    x=_vals, y=_names, orientation="h", marker_color=_colors,
+                    text=[f"{v:+.2f}%" for v in _vals], textposition="outside", cliponaxis=False,
+                    customdata=list(zip(_flow, _aum)),
+                    hovertemplate="%{y}<br>유입강도 %{x:.2f}%"
+                                  "<br>순유입 %{customdata[0]:,.0f}억"
+                                  "<br>순자산 %{customdata[1]:,.0f}억<extra></extra>"))
+                fig_cmp = base_layout(fig_cmp, height=max(300, len(_names) * BAR_ROW_PX + CHART_CHROME_PX))
+                fig_cmp.update_layout(title=dict(
+                    text=f"{measure_week} 처치군 vs 대조군 유입강도", font=dict(size=15)))
+                _lo, _hi = min(_vals + [0]), max(_vals + [0])
+                fig_cmp.update_xaxes(ticksuffix="%", range=[_lo * 1.3 - 1, _hi * 1.3 + 1])
+                st.plotly_chart(fig_cmp, use_container_width=True)
+                st.caption("진한 남색 = 처치군, 회색 = 대조군, "
+                           "DiD는 Δ처치군에서 Δ대조군의 순자산 가중평균을 뺀 값")
             else:
-                # '수집이 5월 4주부터라'는 그때 상장한 것처럼 읽힌다(실측 오해).
-                # 이 종목은 훨씬 전부터 있었고, 우리가 최근 N주만 받아오는 것뿐이다.
-                _first = weeks_avail[0] if weeks_avail else "?"
-                _why = (f'데이터를 최근 {len(weeks_avail)}주(<b>{_first}</b>~)만 모아 '
-                        f'이벤트 앞이 {_pw}주뿐입니다.')
+                st.info(f"{measure_week}에 처치군·대조군의 유입 데이터가 없습니다.")
+
+        with d2:
             st.markdown(
-                f'<div class="did-result" style="background:#5B6478;">'
-                f'<div class="did-result-label">측정 불가</div>'
-                f'<div class="did-result-val" style="font-size:1.2rem;">'
-                f'이벤트 집행 전 이력 {_pw}주 '
-                f'<span style="font-size:0.85rem;opacity:0.75;">(필요 {_pn}주)</span></div>'
-                f'<div class="did-result-note">DiD는 이벤트 전후를 비교합니다. '
-                f'{_why} 비교할 이전 기간이 부족해 측정하지 않습니다.</div>'
-                f'</div>',
-                unsafe_allow_html=True,
-            )
-            st.write("")
-        else:
-            s1c, s2c = st.columns(2)
-            dt_v = sc.get("delta_treat")
-            dc_v = sc.get("delta_ctrl")
-
-            # 제목 자리에는 기호(Δ처치) 대신 '무엇을 잰 값인지'를 둔다 — 처치군은
-            # 해당 ETF명, 대조군은 몇 종을 합쳤는지. 설명 줄도 계산식 대신 뜻을 쓴다.
-            # 수식은 아래 'DiD 계산 방식' 접이식에 그대로 있다.
-            def _flow(v):
-                return ("자금이 더 들어왔습니다" if v > 0 else
-                        "자금이 덜 들어왔습니다" if v < 0 else "평소와 같았습니다")
-
-            # 조사는 두 값의 부호가 같을 때만 '도'다. 처치군은 늘고 대조군은 준
-            # 경우가 실제로 있어(실측 미국S&P500 처치 +0.02 / 대조 -0.11),
-            # '도'로 고정하면 '경쟁 ETF도 덜 들어왔습니다'처럼 틀린 문장이 된다.
-            def _sgn(v):
-                return 0 if v == 0 else (1 if v > 0 else -1)
-
-            _josa = ("도" if dt_v is not None and dc_v is not None
-                     and _sgn(dt_v) == _sgn(dc_v) else "는")
-
-            s1c.markdown(
-                f'<div class="did-step"><div class="did-step-no">STEP 1 · 처치군</div>'
-                f'<div class="did-step-name">{treat[:22]}</div>'
-                f'<div class="did-step-val">{dt_v:+.2f}%p</div>'
-                f'<div class="did-step-desc">집행 전 {D.BASELINE_WEEKS}주 평균보다 '
-                f'{_flow(dt_v)}'
-                + (f' (집행 {sc["n_run"]}주 평균)' if sc.get("n_run", 0) > 1 else "")
-                + '</div></div>'
-                if dt_v is not None else
-                # 사유 없이 값만 비는 경우(선택 주차에 데이터 없음) — 포맷이 터지지 않게 막는다
-                (f'<div class="did-step"><div class="did-step-no">STEP 1 · 처치군</div>'
-                 f'<div class="did-step-name">{treat[:22]}</div>'
-                 f'<div class="did-step-desc">{event_week} 유입 데이터가 없어 '
-                 f'산출 불가</div></div>'),
-                unsafe_allow_html=True,
-            )
-            s2c.markdown(
-                f'<div class="did-step"><div class="did-step-no">STEP 2 · 대조군</div>'
-                f'<div class="did-step-name">경쟁 ETF {len(controls)}종</div>'
-                f'<div class="did-step-val">{dc_v:+.2f}%p</div>'
-                f'<div class="did-step-desc">같은 기간 경쟁 ETF{_josa} {_flow(dc_v)}.<br>'
-                f'이는 마케팅과 무관한 시장 몫입니다</div></div>'
-                if dc_v is not None else
-                ('<div class="did-step"><div class="did-step-no">STEP 2 · 대조군</div>'
-                 '<div class="did-step-name">대조군 없음</div>'
-                 '<div class="did-step-desc">경쟁 ETF를 지정하면 시장효과가 제거됩니다</div></div>'),
-                unsafe_allow_html=True,
-            )
-            st.write("")
-        if sc.get("did") is not None:
-            score = sc.get("score")
-            if score is not None:
-                # 판정 구간은 Z(표준편차 배수)에 직접 대응시킨다 — 50점 = 평소와 같음이 기준선
-                # 문장은 둘로 나눈다: 앞은 이 숫자가 무엇인지, 뒤는 그래서 어떻게 볼지.
-                # 판정만 던지면 '그래서 뭘 해야 하나'가 남는다.
-                z = sc["z"]
-                if z >= 1.65:
-                    verdict, vcolor = "이례적으로 강함", "#2E9E62"
-                    vsay = ("평소 분포의 상위 5% 수준입니다 — 이벤트 효과가 뚜렷합니다. "
-                            "같은 유형의 이벤트를 확대 검토할 근거가 됩니다.")
-                elif z >= 1.0:
-                    verdict, vcolor = "평소보다 강함", "#7FE0A7"
-                    vsay = ("이벤트 효과가 있었다고 볼 만합니다. 다만 한 주 값이라, "
-                            "집행이 이어지는 동안 추이를 더 봐야 합니다.")
-                elif z >= 0.5:
-                    verdict, vcolor = "다소 강함", "#B8E6C8"
-                    vsay = ("평소 변동으로도 나올 수 있는 크기라, 이벤트 효과 여부에 대한 "
-                            "판단을 유보합니다.")
-                elif z > -0.5:
-                    verdict, vcolor = "평소와 차이 없음", "#C7CFDF"
-                    vsay = ("평소 변동 범위 안입니다. 이 지표로는 이벤트 효과 여부를 "
-                            "판정하기 어렵습니다.")
+                f'<div style="font-size:0.9rem;font-weight:800;color:{INK};margin-bottom:8px;">'
+                f'DiD 진단 <span style="font-size:0.72rem;color:{FAINT};font-weight:600;">'
+                f'8주 베이스라인 대비</span></div>', unsafe_allow_html=True)
+            # 베이스라인이 없으면 STEP 카드를 아예 그리지 않는다. 예전에는 같은 '측정 불가'가
+            # 라벨·값·사유·문단·캡션·STEP1·STEP2로 일곱 번 반복됐다.
+            no_baseline = sc.get("did") is None and sc.get("delta_treat") is None and sc.get("fallback")
+            if no_baseline:
+                _pw, _pn = sc.get("pre_weeks", 0), sc.get("pre_need", D.MIN_BASELINE_ACTIVE)
+                # 사유는 셋이고, 뭉치면 앞뒤가 안 맞는 문장이 나온다. 한 줄씩 짧게.
+                #   ① 상장이 이벤트와 같은 주 — '이전'이 아예 없다
+                #   ② 상장이 수집 구간 안이라 이력이 짧다
+                #   ③ 수집 구간이 이벤트 직전에 시작 — '이전'이 짧다
+                _listed = netbuy_df.loc[netbuy_df["종목명"] == treat, "첫주차"].dropna()
+                _listed = _listed.iloc[0] if len(_listed) else None
+                if _listed == event_week:
+                    _why = f'이 ETF는 이벤트와 같은 주(<b>{_listed}</b>)에 상장했습니다.'
+                elif _listed:
+                    _why = f'이 ETF는 <b>{_listed}</b>에 상장해 이벤트 앞이 {_pw}주뿐입니다.'
                 else:
-                    verdict, vcolor = "평소보다 부진", "#9DB2D9"
-                    vsay = ("평소보다 오히려 낮습니다 — 집행 주의 순유입이 평소만 못했습니다. "
-                            "마케팅 방향성을 점검할 필요가 있습니다.")
-                # '평소'가 STEP 카드(직전 8주 평균)와 겹쳐 헷갈렸다. 여기서 재는 것은
-                # 수준이 아니라 'DiD가 평소 얼마나 출렁이는가'라 이름을 변동폭으로 나눈다.
-                # 평소 평균은 거의 항상 0 근처라 정보가 없어 뺐다.
-                _mtag = (f'{measure_week} · 집행 {sc["n_run"]}주차 · '
-                         if sc.get("n_run") else "")
-                base_txt = (f'{_mtag}이 ETF의 평소 DiD 변동폭 ±{sc["base_std"]:.2f}%p '
-                            f'(집행 이전 {sc["n_hist"]}주 기준)'
-                            if sc.get("base_std") is not None else _mtag.rstrip(" ·"))
+                    # '수집이 5월 4주부터라'는 그때 상장한 것처럼 읽힌다(실측 오해).
+                    # 이 종목은 훨씬 전부터 있었고, 우리가 최근 N주만 받아오는 것뿐이다.
+                    _first = weeks_avail[0] if weeks_avail else "?"
+                    _why = (f'데이터를 최근 {len(weeks_avail)}주(<b>{_first}</b>~)만 모아 '
+                            f'이벤트 앞이 {_pw}주뿐입니다.')
                 st.markdown(
-                    f'<div class="did-result">'
-                    f'<div class="did-result-label">DiD {sc["did"]:+.2f}%p · {base_txt}</div>'
-                    f'<div class="did-result-val">{score:.0f}점 '
-                    f'<span style="font-size:0.9rem;opacity:0.75;">/ 100 · {verdict}</span></div>'
-                    f'<div class="score-track" style="position:relative;">'
-                    f'<div class="score-fill" style="width:{score}%;background:{vcolor};"></div>'
-                    f'<div style="position:absolute;left:50%;top:-3px;width:2px;height:calc(100% + 6px);'
-                    f'background:rgba(255,255,255,0.85);"></div></div>'
-                    f'<div style="display:flex;justify-content:space-between;font-size:0.6rem;opacity:0.6;margin-top:3px;">'
-                    f'<span>0 · 평소보다 낮음</span><span>50 · 평소와 같음</span><span>100 · 평소보다 높음</span></div>'
-                    # 국면 한계는 아래 'DiD 계산 방식 > 알고 쓰는 한계'에 있다.
-                    # 점수 바로 밑에 두면 점수를 보자마자 의심하라는 말이 되고,
-                    # 같은 내용이 화면에 세 번 나온다.
-                    # 문장 순서: 어떻게 나온 점수인가 → 무슨 뜻인가 → 다음에 볼 것.
-                    f'<div class="did-result-note">'
-                    # 분모는 평균의 표준오차다. 예전 문구('평소 변동폭의 n배')는 판정을
-                    # 한 주 → 집행 기간 평균으로 바꾸면서 계산과 어긋났다.
-                    f'<b>평소보다 {abs(z):.1f}배만큼 {"높음" if z >= 0 else "낮음"} '
-                    f'→ {score:.0f}점.</b> {vsay}</div></div>',
+                    f'<div class="did-result" style="background:#5B6478;">'
+                    f'<div class="did-result-label">측정 불가</div>'
+                    f'<div class="did-result-val" style="font-size:1.2rem;">'
+                    f'이벤트 집행 전 이력 {_pw}주 '
+                    f'<span style="font-size:0.85rem;opacity:0.75;">(필요 {_pn}주)</span></div>'
+                    f'<div class="did-result-note">DiD는 이벤트 전후를 비교합니다. '
+                    f'{_why} 비교할 이전 기간이 부족해 측정하지 않습니다.</div>'
+                    f'</div>',
                     unsafe_allow_html=True,
                 )
-                with st.expander("점수 해석 기준"):
-                    st.markdown(
-                        f"""
-**점수는 "집행 기간 평균 DiD가 이 ETF의 평소보다 높은가"입니다.**
-절대적인 효과 크기가 아니라 **그 상품 기준의 상대 위치**입니다.
-
-마케팅이 없던 주에도 DiD는 출렁입니다. 그 출렁임의 폭을 잣대로 삼되,
-집행 주수가 쌓이면 평균이 안정되므로 잣대도 그만큼 좁힙니다
-(표준오차 = 평소 변동폭 ÷ √집행주수).
-
-- **50점 = 평소와 같음** (기준선). 0점이 아니라 50점이 "효과 없음"입니다.
-- 예를 들어 같은 +2%p라도 평소 ±0.3%p인 ETF에서는 높은 점수, ±7%p인 ETF에서는 낮은 점수입니다.
-
-| 점수 | 평소 대비 | 판정 | 의미 |
-|---|---|---|---|
-| 84점 이상 | 표준오차의 1.65배 이상 | 이례적으로 강함 | 평소 분포의 상위 5% |
-| 73~84점 | 1.0배 이상 | 평소보다 강함 | 효과가 있었다고 볼 만함 |
-| 62~73점 | 0.5배 이상 | 다소 강함 | 방향은 긍정, 단정은 이름 |
-| 38~62점 | ±0.5배 이내 | 평소와 차이 없음 | 판별 불가 |
-| 38점 미만 | −0.5배 이하 | 평소보다 부진 | 평소만 못함 |
-
-**주의** — 두 기간을 헷갈리지 마세요.
-`직전 {D.BASELINE_WEEKS}주 평균`은 DiD 값 자체를 구할 때 쓰는 **평소 수준**이고,
-`이벤트 이전 {D.ZSCORE_WINDOW}주`는 그 DiD가 큰지 재는 **평소 변동폭**입니다.
-앞은 유입강도의 평균, 뒤는 DiD 값들의 표준편차로 서로 다른 층입니다.
-                        """
-                    )
+                st.write("")
             else:
-                st.markdown(
-                    f'<div class="did-result"><div class="did-result-label">DiD (점수화 불가)</div>'
-                    f'<div class="did-result-val">{sc["did"]:+.2f}%p</div>'
-                    f'<div class="did-result-note">{sc["fallback"]}</div></div>',
+                s1c, s2c = st.columns(2)
+                dt_v = sc.get("delta_treat")
+                dc_v = sc.get("delta_ctrl")
+
+                # 제목 자리에는 기호(Δ처치) 대신 '무엇을 잰 값인지'를 둔다 — 처치군은
+                # 해당 ETF명, 대조군은 몇 종을 합쳤는지. 설명 줄도 계산식 대신 뜻을 쓴다.
+                # 수식은 아래 'DiD 계산 방식' 접이식에 그대로 있다.
+                def _flow(v):
+                    return ("자금이 더 들어왔습니다" if v > 0 else
+                            "자금이 덜 들어왔습니다" if v < 0 else "평소와 같았습니다")
+
+                # 조사는 두 값의 부호가 같을 때만 '도'다. 처치군은 늘고 대조군은 준
+                # 경우가 실제로 있어(실측 미국S&P500 처치 +0.02 / 대조 -0.11),
+                # '도'로 고정하면 '경쟁 ETF도 덜 들어왔습니다'처럼 틀린 문장이 된다.
+                def _sgn(v):
+                    return 0 if v == 0 else (1 if v > 0 else -1)
+
+                _josa = ("도" if dt_v is not None and dc_v is not None
+                         and _sgn(dt_v) == _sgn(dc_v) else "는")
+
+                s1c.markdown(
+                    f'<div class="did-step"><div class="did-step-no">STEP 1 · 처치군</div>'
+                    f'<div class="did-step-name">{treat[:22]}</div>'
+                    f'<div class="did-step-val">{dt_v:+.2f}%p</div>'
+                    f'<div class="did-step-desc">집행 전 {D.BASELINE_WEEKS}주 평균보다 '
+                    f'{_flow(dt_v)}'
+                    + (f' (집행 {sc["n_run"]}주 평균)' if sc.get("n_run", 0) > 1 else "")
+                    + '</div></div>'
+                    if dt_v is not None else
+                    # 사유 없이 값만 비는 경우(선택 주차에 데이터 없음) — 포맷이 터지지 않게 막는다
+                    (f'<div class="did-step"><div class="did-step-no">STEP 1 · 처치군</div>'
+                     f'<div class="did-step-name">{treat[:22]}</div>'
+                     f'<div class="did-step-desc">{event_week} 유입 데이터가 없어 '
+                     f'산출 불가</div></div>'),
                     unsafe_allow_html=True,
                 )
-        elif sc.get("delta_treat") is not None:
-            st.markdown(
-                f'<div class="did-result"><div class="did-result-label">DiD 수행 안 함 — 적합한 대조군 없음</div>'
-                f'<div class="did-result-val">Δ{sc["delta_treat"]:+.2f}%p</div>'
-                f'<div class="did-result-note">구성종목 겹침 {D.OVERLAP_MIN:.0f}% 기준을 넘는 경쟁 ETF가 '
-                f'없습니다. 비슷하지 않은 대조군으로 억지로 재는 대신 측정하지 않습니다 — '
-                f'위 Δ처치는 시장효과가 제거되지 않은 참고값일 뿐, 마케팅 효과가 아닙니다.</div></div>',
-                unsafe_allow_html=True,
-            )
+                s2c.markdown(
+                    f'<div class="did-step"><div class="did-step-no">STEP 2 · 대조군</div>'
+                    f'<div class="did-step-name">경쟁 ETF {len(controls)}종</div>'
+                    f'<div class="did-step-val">{dc_v:+.2f}%p</div>'
+                    f'<div class="did-step-desc">같은 기간 경쟁 ETF{_josa} {_flow(dc_v)}.<br>'
+                    f'이는 마케팅과 무관한 시장 몫입니다</div></div>'
+                    if dc_v is not None else
+                    ('<div class="did-step"><div class="did-step-no">STEP 2 · 대조군</div>'
+                     '<div class="did-step-name">대조군 없음</div>'
+                     '<div class="did-step-desc">경쟁 ETF를 지정하면 시장효과가 제거됩니다</div></div>'),
+                    unsafe_allow_html=True,
+                )
+                st.write("")
+            if sc.get("did") is not None:
+                score = sc.get("score")
+                if score is not None:
+                    # 판정 구간은 Z(표준편차 배수)에 직접 대응시킨다 — 50점 = 평소와 같음이 기준선
+                    # 문장은 둘로 나눈다: 앞은 이 숫자가 무엇인지, 뒤는 그래서 어떻게 볼지.
+                    # 판정만 던지면 '그래서 뭘 해야 하나'가 남는다.
+                    z = sc["z"]
+                    if z >= 1.65:
+                        verdict, vcolor = "이례적으로 강함", "#2E9E62"
+                        vsay = ("평소 분포의 상위 5% 수준입니다 — 이벤트 효과가 뚜렷합니다. "
+                                "같은 유형의 이벤트를 확대 검토할 근거가 됩니다.")
+                    elif z >= 1.0:
+                        verdict, vcolor = "평소보다 강함", "#7FE0A7"
+                        vsay = ("이벤트 효과가 있었다고 볼 만합니다. 다만 한 주 값이라, "
+                                "집행이 이어지는 동안 추이를 더 봐야 합니다.")
+                    elif z >= 0.5:
+                        verdict, vcolor = "다소 강함", "#B8E6C8"
+                        vsay = ("평소 변동으로도 나올 수 있는 크기라, 이벤트 효과 여부에 대한 "
+                                "판단을 유보합니다.")
+                    elif z > -0.5:
+                        verdict, vcolor = "평소와 차이 없음", "#C7CFDF"
+                        vsay = ("평소 변동 범위 안입니다. 이 지표로는 이벤트 효과 여부를 "
+                                "판정하기 어렵습니다.")
+                    else:
+                        verdict, vcolor = "평소보다 부진", "#9DB2D9"
+                        vsay = ("평소보다 오히려 낮습니다 — 집행 주의 순유입이 평소만 못했습니다. "
+                                "마케팅 방향성을 점검할 필요가 있습니다.")
+                    # '평소'가 STEP 카드(직전 8주 평균)와 겹쳐 헷갈렸다. 여기서 재는 것은
+                    # 수준이 아니라 'DiD가 평소 얼마나 출렁이는가'라 이름을 변동폭으로 나눈다.
+                    # 평소 평균은 거의 항상 0 근처라 정보가 없어 뺐다.
+                    _mtag = (f'{measure_week} · 집행 {sc["n_run"]}주차 · '
+                             if sc.get("n_run") else "")
+                    base_txt = (f'{_mtag}이 ETF의 평소 DiD 변동폭 ±{sc["base_std"]:.2f}%p '
+                                f'(집행 이전 {sc["n_hist"]}주 기준)'
+                                if sc.get("base_std") is not None else _mtag.rstrip(" ·"))
+                    st.markdown(
+                        f'<div class="did-result">'
+                        f'<div class="did-result-label">DiD {sc["did"]:+.2f}%p · {base_txt}</div>'
+                        f'<div class="did-result-val">{score:.0f}점 '
+                        f'<span style="font-size:0.9rem;opacity:0.75;">/ 100 · {verdict}</span></div>'
+                        f'<div class="score-track" style="position:relative;">'
+                        f'<div class="score-fill" style="width:{score}%;background:{vcolor};"></div>'
+                        f'<div style="position:absolute;left:50%;top:-3px;width:2px;height:calc(100% + 6px);'
+                        f'background:rgba(255,255,255,0.85);"></div></div>'
+                        f'<div style="display:flex;justify-content:space-between;font-size:0.6rem;opacity:0.6;margin-top:3px;">'
+                        f'<span>0 · 평소보다 낮음</span><span>50 · 평소와 같음</span><span>100 · 평소보다 높음</span></div>'
+                        # 국면 한계는 아래 'DiD 계산 방식 > 알고 쓰는 한계'에 있다.
+                        # 점수 바로 밑에 두면 점수를 보자마자 의심하라는 말이 되고,
+                        # 같은 내용이 화면에 세 번 나온다.
+                        # 문장 순서: 어떻게 나온 점수인가 → 무슨 뜻인가 → 다음에 볼 것.
+                        f'<div class="did-result-note">'
+                        # 분모는 평균의 표준오차다. 예전 문구('평소 변동폭의 n배')는 판정을
+                        # 한 주 → 집행 기간 평균으로 바꾸면서 계산과 어긋났다.
+                        f'<b>평소보다 {abs(z):.1f}배만큼 {"높음" if z >= 0 else "낮음"} '
+                        f'→ {score:.0f}점.</b> {vsay}</div></div>',
+                        unsafe_allow_html=True,
+                    )
+                    with st.expander("점수 해석 기준"):
+                        st.markdown(
+                            f"""
+    **점수는 "집행 기간 평균 DiD가 이 ETF의 평소보다 높은가"입니다.**
+    절대적인 효과 크기가 아니라 **그 상품 기준의 상대 위치**입니다.
 
-    # ── 집행 후 주차별 DiD — 평균이 어떻게 나온 값인지 보여준다.
-    # 예전에 뺐던 차트인데, 그때는 롤링 기준선이라 이벤트 전 막대가 0으로 모이지
-    # 않아 읽을 수가 없었다. 지금은 기준선이 고정이고 판정이 평균이라, 이 그림이
-    # '한 주만 보면 안 되는 이유'를 그대로 설명한다(실측 미국S&P500 10주:
-    # 0점에서 100점까지 오간다).
-    if sc.get("n_run", 0) > 1:
-        _es3 = D.event_study(netbuy_df, treat, controls, event_week, weights=_w)
-        _post3 = _es3[_es3["구간"] == "후"] if len(_es3) else []
-        if len(_post3) > 1:
-            fig_es = go.Figure(go.Bar(
-                x=[int(v) + 1 for v in _post3["상대주차"]], y=_post3["DiD"],
-                customdata=_post3["주차"],
-                marker_color=[NAVY if v > 0 else "#C7CFDF" for v in _post3["DiD"]],
-                hovertemplate="집행 %{x}주차 (%{customdata})<br>DiD %{y:+.2f}%p<extra></extra>"))
-            fig_es.add_hline(y=float(_post3["DiD"].mean()), line_width=1.5,
-                             line_dash="dot", line_color=NAVY,
-                             annotation_text=f"평균 {_post3['DiD'].mean():+.2f}%p",
-                             annotation_position="top left",
-                             annotation_font=dict(size=11, color=NAVY))
-            fig_es = base_layout(fig_es, height=200)
-            fig_es.update_layout(
-                title=dict(text="집행 후 주차별 DiD", font=dict(size=14)),
-                margin=dict(l=10, r=10, t=36, b=10))
-            fig_es.update_xaxes(title=dict(text="집행 주차", font=dict(size=11)), dtick=1)
-            fig_es.update_yaxes(ticksuffix="%p")
-            st.plotly_chart(fig_es, use_container_width=True)
-            st.caption(
-                f"주차별로 크게 흔들려 한 주 값만으로는 판정할 수 없습니다 — "
-                f"점선이 판정에 쓰는 {len(_post3)}주 평균입니다. "
-                f"플러스 {int((_post3['DiD'] > 0).sum())}/{len(_post3)}주.")
-        st.write("")
+    마케팅이 없던 주에도 DiD는 출렁입니다. 그 출렁임의 폭을 잣대로 삼되,
+    집행 주수가 쌓이면 평균이 안정되므로 잣대도 그만큼 좁힙니다
+    (표준오차 = 평소 변동폭 ÷ √집행주수).
+
+    - **50점 = 평소와 같음** (기준선). 0점이 아니라 50점이 "효과 없음"입니다.
+    - 예를 들어 같은 +2%p라도 평소 ±0.3%p인 ETF에서는 높은 점수, ±7%p인 ETF에서는 낮은 점수입니다.
+
+    | 점수 | 평소 대비 | 판정 | 의미 |
+    |---|---|---|---|
+    | 84점 이상 | 표준오차의 1.65배 이상 | 이례적으로 강함 | 평소 분포의 상위 5% |
+    | 73~84점 | 1.0배 이상 | 평소보다 강함 | 효과가 있었다고 볼 만함 |
+    | 62~73점 | 0.5배 이상 | 다소 강함 | 방향은 긍정, 단정은 이름 |
+    | 38~62점 | ±0.5배 이내 | 평소와 차이 없음 | 판별 불가 |
+    | 38점 미만 | −0.5배 이하 | 평소보다 부진 | 평소만 못함 |
+
+    **주의** — 두 기간을 헷갈리지 마세요.
+    `직전 {D.BASELINE_WEEKS}주 평균`은 DiD 값 자체를 구할 때 쓰는 **평소 수준**이고,
+    `이벤트 이전 {D.ZSCORE_WINDOW}주`는 그 DiD가 큰지 재는 **평소 변동폭**입니다.
+    앞은 유입강도의 평균, 뒤는 DiD 값들의 표준편차로 서로 다른 층입니다.
+                            """
+                        )
+                else:
+                    st.markdown(
+                        f'<div class="did-result"><div class="did-result-label">DiD (점수화 불가)</div>'
+                        f'<div class="did-result-val">{sc["did"]:+.2f}%p</div>'
+                        f'<div class="did-result-note">{sc["fallback"]}</div></div>',
+                        unsafe_allow_html=True,
+                    )
+            elif sc.get("delta_treat") is not None:
+                st.markdown(
+                    f'<div class="did-result"><div class="did-result-label">DiD 수행 안 함 — 적합한 대조군 없음</div>'
+                    f'<div class="did-result-val">Δ{sc["delta_treat"]:+.2f}%p</div>'
+                    f'<div class="did-result-note">구성종목 겹침 {D.OVERLAP_MIN:.0f}% 기준을 넘는 경쟁 ETF가 '
+                    f'없습니다. 비슷하지 않은 대조군으로 억지로 재는 대신 측정하지 않습니다 — '
+                    f'위 Δ처치는 시장효과가 제거되지 않은 참고값일 뿐, 마케팅 효과가 아닙니다.</div></div>',
+                    unsafe_allow_html=True,
+                )
+
+        # ── 집행 후 주차별 DiD — 평균이 어떻게 나온 값인지 보여준다.
+        # 예전에 뺐던 차트인데, 그때는 롤링 기준선이라 이벤트 전 막대가 0으로 모이지
+        # 않아 읽을 수가 없었다. 지금은 기준선이 고정이고 판정이 평균이라, 이 그림이
+        # '한 주만 보면 안 되는 이유'를 그대로 설명한다(실측 미국S&P500 10주:
+        # 0점에서 100점까지 오간다).
+        if sc.get("n_run", 0) > 1:
+            _es3 = D.event_study(netbuy_df, treat, controls, event_week, weights=_w)
+            _post3 = _es3[_es3["구간"] == "후"] if len(_es3) else []
+            if len(_post3) > 1:
+                fig_es = go.Figure(go.Bar(
+                    x=[int(v) + 1 for v in _post3["상대주차"]], y=_post3["DiD"],
+                    customdata=_post3["주차"],
+                    marker_color=[NAVY if v > 0 else "#C7CFDF" for v in _post3["DiD"]],
+                    hovertemplate="집행 %{x}주차 (%{customdata})<br>DiD %{y:+.2f}%p<extra></extra>"))
+                fig_es.add_hline(y=float(_post3["DiD"].mean()), line_width=1.5,
+                                 line_dash="dot", line_color=NAVY,
+                                 annotation_text=f"평균 {_post3['DiD'].mean():+.2f}%p",
+                                 annotation_position="top left",
+                                 annotation_font=dict(size=11, color=NAVY))
+                fig_es = base_layout(fig_es, height=200)
+                fig_es.update_layout(
+                    title=dict(text="집행 후 주차별 DiD", font=dict(size=14)),
+                    margin=dict(l=10, r=10, t=36, b=10))
+                fig_es.update_xaxes(title=dict(text="집행 주차", font=dict(size=11)), dtick=1)
+                fig_es.update_yaxes(ticksuffix="%p")
+                st.plotly_chart(fig_es, use_container_width=True)
+                st.caption(
+                    f"주차별로 크게 흔들려 한 주 값만으로는 판정할 수 없습니다 — "
+                    f"점선이 판정에 쓰는 {len(_post3)}주 평균입니다. "
+                    f"플러스 {int((_post3['DiD'] > 0).sum())}/{len(_post3)}주.")
+            st.write("")
 
     # 계산 방식은 매번 읽을 것이 아니라 확인할 것 — 탭 맨 아래에 접어 둔다
     st.write("")
