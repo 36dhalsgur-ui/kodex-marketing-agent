@@ -2161,7 +2161,15 @@ with tab_channel:
         fig_dl = base_layout(fig_dl, height=320)
         fig_dl.update_layout(yaxis_title="검색량 지수", legend=dict(orientation="h"))
         st.plotly_chart(fig_dl, use_container_width=True)
-        st.caption(f"네이버 데이터랩 주간 검색량 · {len(D.DATALAB_GROUPS)}개 브랜드 · 요청당 5개 제한이라 KODEX를 공통 앵커로 나눠 받아 배율 보정 · 브랜드명 오염이 심한 SOL·PLUS·TIME 등은 'ETF'·운용사명 한정 키워드 사용")
+        st.caption(f"네이버 주간 검색량 · {len(D.DATALAB_GROUPS)}개 브랜드")
+        with st.expander("산출 방법"):
+            st.markdown(
+                "- **브랜드 간 비교** — 데이터랩은 한 번에 5개까지만 비교하고, 값도 그 묶음의 "
+                "최댓값을 100으로 둔 상대값입니다. 그래서 모든 묶음에 KODEX를 넣어 KODEX+4개씩 "
+                "나눠 받고, 묶음마다 KODEX 값이 같아지도록 나머지를 비례해서 맞춥니다.\n"
+                "- **검색어** — SOL(신한은행 앱)·PLUS·TIME처럼 일상 단어와 겹치는 브랜드는 "
+                "ETF와 무관한 검색이 섞입니다. 이런 브랜드는 'SOL ETF'처럼 ETF를 붙인 검색어와 "
+                "운용사 이름만 셉니다.")
 
 # ──────────────────────────────────────────────
 # ③ 마케팅 효과 측정 — DiD (KODEX 중심 재설계)
