@@ -3266,8 +3266,7 @@ with tab_reg:
             st.info("**시행 예정 법령이 있습니다** — "
                     + " · ".join(f'{l.get("약칭") or l["법령명"]}({l["시행일"]} 시행)' for l in _future)
                     + "\n\n시행일 전후로 상품 설명·광고 문구 검토가 필요할 수 있습니다.")
-        st.caption("국가법령정보센터 OpenAPI · 현행 법령 기준 (1일 캐시) · "
-                   "LAW_OC 환경변수에 본인 OC를 넣으면 공개 테스트 계정 대신 사용됩니다.")
+        st.caption("국가법령정보센터 OpenAPI · 현행 법령 기준 (1일 캐시)")
     else:
         st.info(f"법령 정보를 불러오지 못했습니다. 사유: {laws_why or '알 수 없음'}")
 
