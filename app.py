@@ -2969,28 +2969,28 @@ with tab_report:
                    (f'태동·확산 {_n_tsec}개 섹터의 경쟁 상품은 모두 KODEX에 비슷한 상품이 있습니다.'
                     if _n_tsec else '이번 주 태동·확산 국면 섹터가 없습니다.'))
                 + '</div></div>', unsafe_allow_html=True)
-        # 후보에서 빠진 곳 — 화면은 자세히(실제 상품명·금액·사유), 리포트는 건수만.
+        # 후보에서 빠진 곳 — '사유 — 섹터: 숫자' 한 형식으로, 사유 이름은 리포트 '제외' 줄과 같게.
         # 가칭(예: K바이오액티브)은 실제 상품(TIME K바이오액티브)과 헷갈려 쓰지 않는다.
         def _grp(d):
             ps = sorted(d.get("상품") or [], key=lambda x: -(x.get("순자산억") or 0))
             if len(ps) <= 1:
                 return f'{ps[0]["종목명"] if ps else d["대표"]} {d["시장규모억"]:,.0f}억'
             # 상품별 금액까지 쓰면 길다 — 가장 큰 상품 이름만 남겨 어떤 테마인지 알아보게 한다
-            return f'{ps[0]["종목명"]} 등 경쟁 {len(ps)}종 합계 {d["시장규모억"]:,.0f}억'
+            return f'{ps[0]["종목명"]} 등 {len(ps)}종 {d["시장규모억"]:,.0f}억'
         _out = []
         for d in niche_watch:       # 규모는 되는데 돈이 안 들어오는 곳 — 흐름이 돌면 바로 후보가 된다
-            _out.append(f'<b>관찰</b> {d["섹터"]} — {_grp(d)}. 규모 기준은 넘지만 최근 '
-                        f'{D.NICHE_FLOW_WEEKS}주 순유입이 {d["유입억"]:+,.0f}억이라 자금이 들어오지 않습니다.')
+            _out.append(f'· 자금 유입 없음 — {d["섹터"]}: {_grp(d)}, '
+                        f'{D.NICHE_FLOW_WEEKS}주 순유입 {d["유입억"]:+,.0f}억')
         for d in niche_aff:
-            _out.append(f'<b>계열사 운용 중</b> {d["섹터"]} — {_grp(d)}. 계열사 삼성액티브자산운용이 '
-                        f'같은 테마를 운용 중이라 뺐습니다 — {d["계열상품"]} {d["계열순자산억"]:,.0f}억'
-                        + (f', {d["계열유사"]}' if d.get("계열유사") else "") + '.')
+            _out.append(f'· 계열사 운용 중 — {d["섹터"]}: {_grp(d)}, '
+                        f'{d["계열상품"]} {d["계열순자산억"]:,.0f}억'
+                        + (f'과 {d["계열유사"]}' if d.get("계열유사") else ""))
         if niche_hold:
-            _out.append(f'<b>보류 {len(niche_hold)}건</b> 시장 규모가 {D.GAP_MARKET_VIABLE:,.0f}억 미만입니다.')
-        _out.append('추종 지수 존재 여부와 구성종목은 담당자 검증이 필요합니다.')
+            _out.append(f'· 시장 규모 {D.GAP_MARKET_VIABLE:,.0f}억 미만 — {len(niche_hold)}건')
         st.markdown(
             f'<div style="font-size:0.72rem;color:{FAINT};margin-top:6px;line-height:1.7;">'
-            + "<br>".join(_out) + '</div>', unsafe_allow_html=True)
+            + (f'<b>후보에서 뺀 곳</b><br>' + "<br>".join(_out) + '<br><br>' if _out else "")
+            + '출시 전 추종 지수와 구성종목은 담당자 확인이 필요합니다.</div>', unsafe_allow_html=True)
         with st.expander("출시 판정 기준"):
             st.markdown(
                 criteria_list(
