@@ -1073,7 +1073,7 @@ with tab_home:
     # 6개가 두 번째 등장이라 정작 고유한 정보(이번 주 액션)가 묻혔다.
     # 시장 숫자는 카드에 맡기고 여기서는 판단과 근거만 말한다.
     _p = (f'이벤트 <b>{len(EVENTS_LIVE)}종</b>을 집행 중이고, ' if EVENTS_LIVE
-          else "진행 중인 이벤트는 없고, ")
+          else "현재 진행 중인 이벤트는 없고, ")
     if EXPANSION_NEW:
         _top = EXPANSION_NEW[0]
         _names = ", ".join(c["섹터"] for c in EXPANSION_NEW)
