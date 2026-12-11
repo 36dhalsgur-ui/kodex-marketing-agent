@@ -254,7 +254,7 @@ def render_report(ctx: dict) -> str:
     rows_rival = "".join(
         f'<tr><td><span class="co-tag">{_esc(e["브랜드"])}</span>{_esc(e["제목"])}</td>'
         f'<td class="ph">{_esc(e["시작"] or "?")} ~ {_esc(e["종료"] or "?")}</td>'
-        f'<td class="num">{_dday(e["종료"])}</td></tr>'
+        f'<td class="num" style="white-space:nowrap;">{_dday(e["종료"])}</td></tr>'
         for e in (ctx.get("rival_events") or [])[:10]
     ) or '<tr><td colspan="3">진행 중인 경쟁사 이벤트 없음</td></tr>'
 
@@ -454,7 +454,7 @@ def render_report(ctx: dict) -> str:
     <table><thead><tr><th>KODEX 집행 이벤트</th><th>채널</th><th class="num">집행 주차</th></tr></thead>
       <tbody>{rows_camp}</tbody></table>
     <table style="margin-top:14px;"><thead><tr><th>경쟁사 진행 중 이벤트</th><th>기간</th>
-      <th class="num">마감</th></tr></thead><tbody>{rows_rival}</tbody></table>
+      <th class="num" style="white-space:nowrap;">마감</th></tr></thead><tbody>{rows_rival}</tbody></table>
   </div>
 
   <div class="sec"><div class="sec-h"><span class="sec-no">04</span><span class="sec-t">이벤트 효과 — DiD</span>
