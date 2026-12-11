@@ -652,6 +652,20 @@ def _mtime(name: str) -> float:
     return p.stat().st_mtime if p.exists() else 0.0
 
 
+@st.cache_data(ttl=3600)
+def load_index_week(start: str, end: str) -> dict:
+    """리포트 주(금→금) 코스피·코스닥 수익률 — 실패한 지수는 뺀다."""
+    out = {}
+    for label, code in (("코스피", "KOSPI"), ("코스닥", "KOSDAQ")):
+        try:
+            v = D.fetch_index_week(code, start, end)
+        except Exception:
+            v = None
+        if v is not None:
+            out[label] = v
+    return out
+
+
 @st.cache_data
 def load_launch_niches(*mtimes: float):
     """④-C 신규 ETF 출시 후보 — 배치 산출 4종(자금·국면·구성종목·시세)이 바뀌면 다시 계산."""
@@ -2664,6 +2678,29 @@ with tab_report:
     # DiD 예시만 캠페인별 주차를 쓰고, 리포트 본문은 분석 주차를 따른다.
     report_week = sel_week
     stage_ct = dict(_C(r.get("단계", "관망") for r in rep_board))
+
+    # WEEKLY SYNTHESIS 재료 — 시장(지수·자금)과 앞으로 할 마케팅(후보 변화)
+    _rng = [x.strip() for x in (_sb_all.get("주간구간") or "").split("~")]
+    mkt_week = load_index_week(*_rng) if len(_rng) == 2 and all(_rng) else {}
+    # 테마별 순유입 — 파킹형(환율·통화)·채권·시장대표·기타는 '어느 테마로 갔나'가
+    # 아니라 대기 자금·헤지라 뺀다(실측 11월 3주 환율·통화 +1.6조가 1위로 잡혔다).
+    _FLOW_SKIP = {"환율·통화", "채권", "시장대표", "기타"}
+    _th: dict[str, float] = {}
+    for _e in (D.load_etf_flows() or {}).get("etfs", []):
+        if _e.get("테마") in _FLOW_SKIP:
+            continue
+        for _x in _e.get("주간", []):
+            if _x.get("주차") == report_week:
+                _th[_e["테마"]] = _th.get(_e["테마"], 0) + (_x.get("순유입억") or 0)
+    flow_themes = [(k, v) for k, v in sorted(_th.items(), key=lambda x: -x[1]) if v > 0][:2]
+    # 후보 변화 — 같은 판정을 전주 국면에 돌려 지난주 후보와 비교한다
+    _prev_cands, _ = D.expansion_marketing_candidates(
+        [{**r, "단계": r.get("전주단계") or r.get("단계")} for r in BOARD],
+        _marketed_now, _aum_now, _tv_now)
+    _prev_set = {c["섹터"] for c in _prev_cands}
+    _cur_set = {c["섹터"] for c in EXPANSION_CANDS}
+    exp_new = [c["섹터"] for c in EXPANSION_CANDS if c["섹터"] not in _prev_set]
+    exp_out = [c["섹터"] for c in _prev_cands if c["섹터"] not in _cur_set]
     ret_rows = sorted([r for r in rep_board if r.get("주간수익률") is not None],
                       key=lambda r: r["주간수익률"])
     top_up = [(r["섹터"], r["주간수익률"]) for r in ret_rows[-3:][::-1]]
@@ -2771,6 +2808,8 @@ with tab_report:
         "niche_go": niche_go, "niche_watch": niche_watch, "n_niche": len(niche_all),
         "n_niche_hold": len(niche_hold), "niche_sectors": niche_sectors, "niche_aff": niche_aff,
         "search": rep_search,
+        "mkt_week": mkt_week, "flow_themes": flow_themes,
+        "exp_new": exp_new, "exp_out": exp_out,
     }
 
     # ══════════ 헤드라인 ══════════

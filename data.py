@@ -2557,6 +2557,23 @@ def _fetch_weekly_one(label: str, kind: str, code: str) -> dict:
             "daily": round(daily, 2), "weekly": round(weekly, 2)}
 
 
+def fetch_index_week(code: str, start: str, end: str) -> float | None:
+    """지수의 주간 수익률(%) — 주 시작일 직전 거래일 종가 → 주 마지막 거래일 종가.
+
+    fetch_weekly_market의 주간은 '오늘부터 5거래일'이라 리포트 주와 어긋난다.
+    섹터 보드와 같은 금→금 구간이 되도록 날짜로 고른다. code = KOSPI | KOSDAQ.
+    """
+    rows = requests.get(
+        f"https://m.stock.naver.com/api/index/{code}/price?pageSize=40&page=1",
+        headers={"User-Agent": "Mozilla/5.0"}, timeout=5).json()
+    px = sorted((r["localTradedAt"], _parse_price(r["closePrice"])) for r in rows)
+    last = [v for d, v in px if d <= end]
+    prev = [v for d, v in px if d < start]
+    if not last or not prev:
+        return None
+    return round((last[-1] / prev[-1] - 1) * 100, 2)
+
+
 def fetch_weekly_market() -> list[dict]:
     """주요 지수·환율의 전일 대비·주간 등락률. 실패 항목은 폴백."""
     fallback = {f["name"]: f for f in WEEKLY_FALLBACK}

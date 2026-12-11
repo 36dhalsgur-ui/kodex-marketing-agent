@@ -55,55 +55,79 @@ def _eun(word: str) -> str:
     return "는"
 
 
-def build_lead(ctx: dict, polite: bool = False) -> str:
-    """리드 문단 — 국면·캠페인·검색을 엮은 한 단락 종합 (규칙 기반).
+def _jong(word: str) -> int:
+    """끝 글자 받침 번호(0 = 받침 없음, 8 = ㄹ). 한글이 아니면 0."""
+    c = ord(word[-1]) if word else 0
+    return (c - 0xAC00) % 28 if 0xAC00 <= c <= 0xD7A3 else 0
 
-    polite=True면 경어체 — 앱 탭은 홈 스냅샷과 어투를 맞춘다.
-    PDF·HTML 리포트는 문서라서 평서체를 그대로 쓴다."""
+
+def _wa(word: str) -> str:
+    return "과" if _jong(word) else "와"
+
+
+def _ro(word: str) -> str:
+    return "으로" if _jong(word) not in (0, 8) else "로"
+
+
+def build_lead(ctx: dict, polite: bool = False) -> str:
+    """WEEKLY SYNTHESIS — 시장 한 문장 + 앞으로 할 마케팅 한 문장 (+ 출시 후보가 있을 때만).
+
+    실무자가 이번 주에 정할 것(무엇을 밀까)에 바로 쓰이는 것만 싣는다. 국면 분포·
+    상승률 1위·검색량·경쟁사는 뺐다 — 예전 문단은 하락장 시절 틀이 남아 +6.7% 주에
+    '9개 쇠퇴·낙폭 최대'를 말했고, 국면을 확인하지 않고 '이미 과열'이라 썼다.
+
+    polite=True면 경어체(앱 탭), 아니면 평서체(PDF·HTML 리포트)."""
     def _e(plain: str, formal: str) -> str:
         return formal if polite else plain
 
-    n_dec = ctx["stage_counts"].get("쇠퇴기", 0)
-    n_tot = ctx["n_sectors"]
-    # 앞단 — 시장 상황
-    # '광범위한 조정'은 바로 아래 KPI의 KRX300 주간수익률과 같은 말이라 뺀다.
-    market = [
-        f'{n_tot}개 섹터 중 <span class="hl">{n_dec}개가 쇠퇴 국면</span>'
-        f'{_e("이다", "입니다")}.'
-    ]
-    worst = ctx["top_dn"][0] if ctx["top_dn"] else None
-    if worst:
-        market.append(f'{_ga(_esc(worst[0]))} <b>{worst[1]:+.1f}%</b>로 '
-                      f'낙폭이 가장 {_e("컸다", "컸습니다")}.')
+    out = []
+    # 1) 시장 — 코스피·코스닥(리포트 주 금→금)과 순유입 상위 테마
+    mk = ctx.get("mkt_week") or {}
+    ft = ctx.get("flow_themes") or []
+    idx = ", ".join(f"{k} <b>{v:+.1f}%</b>" for k, v in mk.items())
+    if ft:
+        flow = ("ETF 자금은 " + (f"<b>{_esc(ft[0][0])}</b>(+{ft[0][1]:,.0f}억){_wa(ft[0][0])} "
+                                f"<b>{_esc(ft[1][0])}</b>(+{ft[1][1]:,.0f}억){_ro(ft[1][0])}"
+                                if len(ft) > 1 else
+                                f"<b>{_esc(ft[0][0])}</b>(+{ft[0][1]:,.0f}억){_ro(ft[0][0])}")
+                + f" 가장 많이 들어{_e('왔다', '왔습니다')}.")
+        out.append(f"이번 주 {idx}{_e('였고', '였고')}, {flow}" if idx else f"이번 주 {flow}")
+    elif idx:
+        out.append(f"이번 주 {idx}{_e('였다', '였습니다')}.")
 
-    # 뒷단 — 우리 마케팅 해석
-    tail = []
-    camps = ctx.get("campaigns", [])
-    if camps:
-        c0 = camps[0]
-        nm = c0.get("표기명", "")
-        # 신규상장 캠페인이면 그 사실을 문장에 드러낸다
-        pre = "신규상장된 " if "신규" in (c0.get("제목") or "") else ""
-        # '이런 하락장에서'는 앞 문장의 되풀이. 집행 건수는 KPI에 있으므로 대표 상품만.
-        # 상품명이 이미 'KODEX ~'라 주어와 겹친다 — 표기명에서 브랜드를 떼고 쓴다.
-        _short = _esc(nm).replace("KODEX ", "")
-        tail.append(
-            f'KODEX는 {pre}<b>{_short}</b> 등 방어형을 집행 중 '
-            f'— <span class="hl">국면에 부합</span>{_e("한다", "합니다")}.')
-    ups = sorted([(k, v) for k, v in ctx.get("search", {}).items() if v > 15],
-                 key=lambda x: -x[1])[:2]
-    if ups:
-        names = "·".join(k for k, _ in ups)
-        # 조사를 이름 끝소리에 맞춘다 — 예전 '미국주식로'처럼 어긋났다.
-        tail.append(
-            f'검색이 몰린 {_esc(names)}{_eun(names)} 이미 과열이라, 재매집 중인 섹터를 '
-            f'다음 사이클 후보로 관찰할 {_e("시점이다", "시점입니다")}.')
+    # 2) 마케팅 — 후보 변화가 있으면 변화부터, 없으면 '지난주와 같은'
+    cands = ctx.get("expansion") or []
+    new, gone = ctx.get("exp_new") or [], ctx.get("exp_out") or []
+    hurdle = ctx.get("aum_hurdle", 1000)
+    if cands:
+        names = "·".join(c["섹터"] for c in cands)
+        top = cands[0]["kodex"]
+        parts = []
+        if new:
+            nm = "·".join(new)
+            parts.append(f"<b>{_esc(nm)}</b>{_ga(nm)[len(nm):]} 확산기에 들어와 새 후보가 "
+                         + ("됐고" if gone else _e("됐다", "됐습니다")))
+        if gone:
+            nm = "·".join(gone)
+            parts.append(f"<b>{_esc(nm)}</b>{_eun(nm)} 확산기를 벗어나 후보에서 "
+                         + _e("빠졌다", "빠졌습니다"))
+        if parts:
+            out.append(", ".join(parts) + ".")
+            lead = "마케팅 후보는 "
+        else:
+            lead = "마케팅 후보는 지난주와 같은 "
+        out.append(f"{lead}<b>{_esc(names)}</b>이며, 거래대금이 가장 큰 "
+                   f"<b>{_esc(top)}</b>{_ga(top)[len(top):]} 1순위{_e('다', '입니다')}.")
+    else:
+        out.append(f"확산기이면서 KODEX 상품 순자산이 {hurdle:,.0f}억을 넘는 섹터가 없어 "
+                   f"이번 주 마케팅 후보는 {_e('없다', '없습니다')}.")
 
-    # 시장 상황(앞) / 우리 해석(뒤) 사이에서만 한 번 줄을 바꾼다
-    out = " ".join(market)
-    if tail:
-        out += "<br>" + " ".join(tail)
-    return out
+    # 3) 출시 — 검토 후보가 있을 때만
+    go = ctx.get("niche_go") or []
+    if go:
+        nm = "·".join(g["가칭"] for g in go[:2])
+        out.append(f"신규 출시 검토 후보는 <b>{_esc(nm)}</b>(가칭){_e('이다', '입니다')}.")
+    return " ".join(out)
 
 
 _CSS = """
