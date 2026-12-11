@@ -1090,9 +1090,10 @@ with tab_home:
 
     # 배치가 실패해도 화면은 옛 데이터로 멀쩡해 보인다 — 날짜가 뒤처지면 알린다.
     # (실측 2026-08-07: etf_batch가 죽어 보드가 7월 5주에 멈춘 채 갱신된 것처럼 보였다)
-    _last_fri = dt.date.today() - dt.timedelta(days=(dt.date.today().weekday() - 4) % 7)
-    if dt.date.today().weekday() < 4:
-        _last_fri = dt.date.today() - dt.timedelta(days=dt.date.today().weekday() + 3)
+    # 그 주 데이터는 금요일 밤 배치(21:00 KST, ~21:45 푸시) 뒤에야 생긴다 — 금요일 당일까지는
+    # 지난주를 기대해야 매주 금요일 낮 오경고가 안 뜬다. 배포 서버는 UTC라 한국 시간으로 잰다.
+    _today = dt.datetime.now(dt.timezone(dt.timedelta(hours=9))).date()
+    _last_fri = _today - dt.timedelta(days=(_today.weekday() - 4) % 7 or 7)
     _want_week = f"{_last_fri.month}월 {(_last_fri.day - 1) // 7 + 1}주"
     if weeks and weeks[-1] != _want_week:
         st.warning(
