@@ -185,14 +185,8 @@ td.num{text-align:right;} .up{color:var(--up); font-weight:700;} .down{color:var
 .blk-label i{font-style:normal; display:inline-flex; align-items:center; justify-content:center;
   width:19px; height:19px; border-radius:4px; font-size:10.5px; font-weight:800; color:#fff;}
 .blk-a{background:var(--navy);} .blk-b{background:var(--brand);} .blk-c{background:var(--keep);}
-.vd{display:inline-block; font-size:10.5px; font-weight:800; border-radius:20px; padding:3px 9px;
-  color:#fff; white-space:nowrap; word-break:keep-all; line-height:1.35; text-align:center;}
-.vd-keep{background:var(--keep);} .vd-watch{background:var(--watch);} .vd-cut{background:var(--cut);} .vd-na{background:#8A94A3;}
 .rz{font-size:11.5px; color:var(--muted); line-height:1.5;}
-.revtbl{table-layout:fixed;} .revtbl td{word-break:keep-all; overflow-wrap:break-word;}
 .ph{font-size:11.5px; color:var(--muted); white-space:nowrap;}
-.review-read{margin-top:10px; padding:11px 14px; background:var(--brand-soft); border-radius:7px;
-  font-size:12.5px; line-height:1.65;}
 .emerge{display:flex; gap:1px; background:var(--line); border:1px solid var(--line);
   border-radius:8px; overflow:hidden;}
 .em-main{flex:1.6; background:#fff; padding:14px 16px;} .em-side{flex:1; background:#fff; padding:14px 16px;}
@@ -340,30 +334,7 @@ def render_report(ctx: dict) -> str:
         did_html = ('<p>이번 주 측정 가능한 이벤트가 없다 — 이벤트 이전 이력이 부족하거나, '
                     '구성종목이 충분히 비슷한 경쟁 ETF가 없어 비교가 성립하지 않는다.</p>')
 
-    # 05-A 현재 마케팅 점검
-    vd_cls = {"지속": "vd-keep", "확대": "vd-keep", "지속·관찰": "vd-watch",
-              "지속·신중": "vd-watch", "축소": "vd-cut", "판정 대상 아님": "vd-na"}
-
-    def _rev_row(r: dict) -> str:
-        v = r.get("개인강도")
-        if v is None:
-            flow, cls = "—", "ph"
-        elif v >= 40:                       # 신규상장 첫 주 유입 왜곡
-            flow, cls = "신규상장", "ph"
-        else:
-            flow, cls = f"{v:+.2f}%", ("up" if v > 0 else "down")
-        name = r.get("표기명", "").replace("KODEX ", "")
-        cls_vd = vd_cls.get(r.get("판정"), "vd-keep")
-        # '지속·관찰'이 음절 중간에서 잘리지 않도록 가운뎃점 뒤에만 줄바꿈 기회를 준다
-        verdict = _esc(r.get("판정")).replace("·", "·<wbr>")
-        return (f'<tr><td>{_esc(name)}</td><td class="ph">{_esc(r.get("국면"))}</td>'
-                f'<td class="num {cls}">{_esc(flow)}</td>'
-                f'<td><span class="vd {cls_vd}">{verdict}</span></td>'
-                f'<td class="rz">{_esc(r.get("근거"))}</td></tr>')
-
-    rows_rev = "".join(_rev_row(r) for r in ctx["review"])
-
-    # 05-B 확산기 섹터 마케팅 후보 — 필터 둘(확산기·순자산 하한), 거래대금 순
+    # 05-A 확산기 섹터 마케팅 후보 — 필터 둘(확산기·순자산 하한), 거래대금 순
     _cands = ctx.get("expansion") or []
     _hurdle = ctx.get("aum_hurdle") or 1000
     _drop = " · ".join(f'{k} {len(v)}({"·".join(v)})'
@@ -373,7 +344,7 @@ def render_report(ctx: dict) -> str:
         v = c.get("거래대금억")
         return f"{v:,.0f}억" if v is not None else "—"
 
-    em_html = (f'<div class="blk-label"><i class="blk-b">B</i> 확산기 섹터 마케팅 후보 — '
+    em_html = (f'<div class="blk-label"><i class="blk-a">A</i> 확산기 섹터 마케팅 후보 — '
                f'확산 {ctx.get("n_expanding", 0)}개 중 {len(_cands)}건 · 거래대금 순</div>')
     if _cands:
         _r = "".join(
@@ -392,14 +363,14 @@ def render_report(ctx: dict) -> str:
                 f'이상인 섹터다. 거래대금은 최근 20거래일 평균이며, 몇 건을 집행할지는 예산에 맞춰 정한다.'
                 + (f' 제외 — {_esc(_drop)}.' if _drop else "") + '</p>')
 
-    # 05-C 신규 출시 후보 — 태동·확산 섹터에서 '경쟁사엔 있고 KODEX엔 없는' 세부 테마
+    # 05-B 신규 출시 후보 — 태동·확산 섹터에서 '경쟁사엔 있고 KODEX엔 없는' 세부 테마
     _go = ctx.get("niche_go") or []
     _watch = ctx.get("niche_watch") or []
     _aff = ctx.get("niche_aff") or []
     _n_sec = len(ctx.get("niche_sectors") or {})
     chips = "".join(f"<span>{_esc(c)}</span>" for c in
                     ["추종 지수 존재 확인", "구성종목 선정", "분산요건 · 단일종목 상한", "보수 구조"])
-    gap_html = (f'<div class="blk-label" style="margin-top:20px;"><i class="blk-c">C</i> '
+    gap_html = (f'<div class="blk-label" style="margin-top:20px;"><i class="blk-b">B</i> '
                 f'신규 ETF 출시 후보 — 태동·확산 {_n_sec}개 섹터 · KODEX에 없는 세부 테마 '
                 f'{ctx.get("n_niche", 0)}건 중 출시 검토 {len(_go)}건</div>')
     for gp in _go:
@@ -494,14 +465,8 @@ def render_report(ctx: dict) -> str:
   </div>
 
   <div class="sec"><div class="sec-h"><span class="sec-no">05</span><span class="sec-t">다음 주 액션</span>
-    <span class="sec-tag">현재 마케팅 · 국면 근거</span></div>
-    <div class="blk-label"><i class="blk-a">A</i> 현재 마케팅 점검 — 국면·자금 근거로 지속·확대·축소</div>
-    <table class="revtbl"><colgroup><col style="width:22%"><col style="width:13%">
-      <col style="width:10%"><col style="width:17%"><col></colgroup>
-      <thead><tr><th>집행 중 ETF</th><th>테마 국면</th><th class="num">개인 자금</th>
-      <th>판정</th><th>근거</th></tr></thead><tbody>{rows_rev}</tbody></table>
-    <div class="review-read">{_esc(ctx['review_read'])}</div>
-    <div style="margin-top:20px;">{em_html}</div>
+    <span class="sec-tag">확산기 마케팅 · 출시 후보</span></div>
+    {em_html}
     {gap_html}
   </div>
 

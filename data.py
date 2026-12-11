@@ -269,8 +269,8 @@ def _reul(w: str) -> str:    # 을/를
     return f"{w}을" if j else f"{w}를"
 
 
-# 키워드 테마 → 섹터. 지금은 ④-C 출시 후보(launch_niche_review)만 쓴다 — ④-A 마케팅 점검은
-# 아래 product_sector(공식 분류·구성종목)로 바꿨다. ④-C도 같은 방식으로 바꿀 예정.
+# 키워드 테마 → 섹터. 지금은 신규 ETF 출시 후보(launch_niche_review)가 쓴다 — 아래
+# product_sector(공식 분류·구성종목)로 바꿀 예정.
 # 테마×시장 → 시그널 보드 섹터. 이름이 아니라 '실제로 담는 종목이 같은가'로 잇는다.
 #
 # 시장을 빼고 테마 이름만으로 찾으면 해외 상품이 국내 섹터 국면으로 판정된다.
@@ -301,7 +301,9 @@ def sector_for(theme: str, market: str) -> str | None:
     return _SECTOR_MAP.get((theme, market))
 
 
-# ── 상품 → 섹터 배정 — 마케팅 중인 상품의 국면을 어느 섹터로 읽을지 ─────────────
+# ── 상품 → 섹터 배정 — 상품의 국면을 어느 섹터로 읽을지 ─────────────────────────
+# (지금은 호출처가 없다 — '현재 마케팅 점검'용으로 만들었고 그 섹션은 뺐다. 신규 ETF 출시
+#  후보의 키워드 섹터 배정(sector_for)을 이것으로 바꿀 예정.)
 # 예전엔 상품명 키워드 테마로 정했다(_SECTOR_MAP). 테마가 섹터에 안 이어지면 국면을 안 보고
 # '지속(전략상품)'이 됐다 — KODEX 은행('은'→금·원자재)·증권·건설·자동차가 그랬고, 이들은
 # 바로 ④-B가 확산기 후보로 추천하는 섹터였다. 'AI' 키워드 하나로 미국AI소프트웨어·에이전트
@@ -400,64 +402,18 @@ def product_sector(name: str, board: list) -> tuple[str | None, str]:
     return None, f"기초지수 {idx}" + (" (국내&해외)" if market == "국내&해외" else "")
 
 
-def review_current_marketing(events: list, board: list, netbuy_df, week: str) -> list[dict]:
-    """지금 집행 중인 KODEX 마케팅을 국면·자금 근거로 지속/확대/축소 판정.
+def marketed_kodex(events: list) -> list[str]:
+    """지금 집행 중인 KODEX 마케팅 상품(표기명) — 리워드를 건 '이벤트'만 센다.
 
-    반환: [{ETF, 표기명, 판정, rank, 국면, 개인강도, 근거}] — 확대>지속류>축소 순.
-    규칙:
-      섹터 상품(product_sector가 섹터를 정한 것) — 태동·확산→확대 / 과열→지속·신중(자금 이탈 시 축소) /
-                      쇠퇴→축소(재매집+자금유입이면 지속·관찰)
-      그 밖(시장지수·채권·혼합 등) — '판정 대상 아님'. 예전엔 '지속(전략상품)'에 '하락·변동성
-                      국면이라 방어 수요가 유지됩니다' 같은 근거 없는 처방을 붙였다.
-      신규상장 유입은 확대 근거에서 제외.
-    """
-    stage = {r["섹터"]: r.get("단계", "") for r in board}
-    smart = {r["섹터"]: (r.get("외국인13주억") or 0) + (r.get("연기금13주억") or 0) for r in board}
-
-    out, seen = [], set()
+    블로그 소개 글까지 넣으면 예산이 나가지 않는 상품도 '집행 중'이 된다.
+    확산기 후보의 '집행 중' 표시와 규제 교차 경고가 쓴다.
+    (예전엔 여기서 국면으로 확대·축소를 판정하는 '현재 마케팅 점검'을 냈다 — 에이전트의 목적은
+    확산기 섹터에 선제 마케팅을 제안하는 것이라 2026-12-11 뺐다.)"""
+    out = []
     for e in events:
-        # 집행 중인 '이벤트'는 리워드를 건 것만 센다. 블로그 소개 글까지 넣으면
-        # 실제로 예산이 나가지 않는 상품도 '집행 중'이 되어 착수 판정이 흐려진다.
-        if e.get("유형") != EVENT:
-            continue
         name = e.get("표기명", "")
-        if name in seen:
-            continue
-        seen.add(name)
-        etf = e.get("ETF", name)
-        inten = _intensity_at(netbuy_df, etf, week)
-        sector, basis = product_sector(etf if e.get("분석가능") else name, board)
-        phase = stage.get(sector) if sector else None
-
-        if phase is None:
-            verdict, rank, ph = "판정 대상 아님", 4, "—"
-            why = (f"섹터 상품이 아니라 국면으로 판정하지 않습니다 — {basis}." if sector is None else
-                   f"{sector} 섹터 국면이 아직 없습니다 — {basis}.")
-        elif phase in ("태동기", "확산기"):
-            verdict, rank, ph = "확대", 0, phase
-            why = f"{sector} {phase} — 관심이 오르는 섹터라 마케팅 확대 적기."
-            if inten is not None and 0 < inten < _NEWLISTING_INTENSITY:
-                why += f" 순유입 강도 {inten:+.2f}% 동반."
-        elif phase == "과열기":
-            if inten is not None and inten < 0:
-                verdict, rank, ph = "축소", 3, phase
-                why = f"{sector} 과열기에 순유입 강도 {inten:+.2f}%로 이탈 — 고점 리스크. 마케팅 축소 검토."
-            else:
-                verdict, rank, ph = "지속·신중", 2, phase
-                why = f"{sector} 과열기 — 고점 리스크로 확대는 자제하고 현 수준 유지."
-        else:  # 쇠퇴기
-            if smart.get(sector, 0) > 0 and (inten is None or inten >= 0):
-                verdict, rank, ph = "지속·관찰", 2, phase
-                why = f"{sector} 쇠퇴기이나 외국인·연기금 재매집(+{smart[sector]:,}억) 진행 — 조기 반등 가능성, 축소 보류하고 관찰."
-            else:
-                verdict, rank, ph = "축소", 3, phase
-                why = f"{sector} 쇠퇴기 + 자금 이탈 — 마케팅 축소 검토."
-
-        if sector and phase:
-            why += f" (섹터 배정: {basis})"
-        out.append({"ETF": etf, "표기명": name, "판정": verdict, "rank": rank,
-                    "국면": ph, "섹터": sector, "개인강도": inten, "근거": why})
-    out.sort(key=lambda x: x["rank"])
+        if e.get("유형") == EVENT and name and name not in out:
+            out.append(name)
     return out
 
 

@@ -25,7 +25,7 @@ import report_template as RT
 _REQUIRED_ATTRS = (
     "kodex_etfs", "control_group", "did_series", "did_score", "detect_marketing_events", "classify_marketing_events",
     "load_etf_flows", "real_netbuy_frame", "launch_niche_review", "classify_etf", "etf_brand_of",
-    "review_current_marketing", "expansion_marketing_candidates", "etf_product_type", "build_recommendations",
+    "marketed_kodex", "expansion_marketing_candidates", "etf_product_type", "build_recommendations",
     "fetch_regulations", "fetch_regulation_news", "REG_RELEVANT", "REG_EXCLUDE",
     "fetch_laws", "LAW_TARGETS",
     "build_insights", "fetch_youtube", "fetch_datalab", "fetch_weekly_market", "fetch_news_mentions",
@@ -952,8 +952,7 @@ EVENTS_LIVE = [c for c in CAMPAIGNS if c["유형"] == D.EVENT]
 _UNI = universe_frame(netbuy_df)
 _AUM = (netbuy_df.drop_duplicates("종목명").set_index("종목명")["순자산"].to_dict()
         if "순자산" in netbuy_df.columns else {})
-REVIEW = D.review_current_marketing(_ALL_EVENTS, BOARD, netbuy_df, sel_week)
-_MARKETED = {D._norm_etf(r["표기명"]) for r in REVIEW}
+_MARKETED = {D._norm_etf(n) for n in D.marketed_kodex(_ALL_EVENTS)}
 
 
 def _marketed_now(kodex_field: str) -> bool:
@@ -1001,7 +1000,7 @@ def _tv_now(kodex_field: str):
     return tot if hit else None
 
 
-# ④-B 확산기 섹터 마케팅 후보 — 홈 요약과 리포트가 같은 목록을 쓴다
+# ④-A 확산기 섹터 마케팅 후보 — 홈 요약과 리포트가 같은 목록을 쓴다
 EXPANSION_CANDS, EXPANSION_DROPPED = D.expansion_marketing_candidates(
     BOARD, _marketed_now, _aum_now, _tv_now)
 EXPANSION_NEW = [c for c in EXPANSION_CANDS if not c["집행중"]]   # 아직 안 밀고 있는 곳
@@ -2726,17 +2725,8 @@ with tab_report:
     n_dec = stage_ct.get("쇠퇴기", 0)
     regime = "쇠퇴 우위 시장" if n_dec >= n_sectors / 2 else "혼조 시장"
 
-    # 현재 마케팅 점검
-    review = D.review_current_marketing(rep_events, rep_board, netbuy_df, report_week)
-    n_cut = sum(1 for r in review if r["판정"] == "축소")
-    n_keep = sum(1 for r in review if r["판정"].startswith("지속"))
-    n_up = sum(1 for r in review if r["판정"] == "확대")
-    n_na = sum(1 for r in review if r["판정"] == "판정 대상 아님")
-    # 건수만 적는다 — 예전 문구('하락장에서 방어·코어 상품은 지속')는 국면을 보지 않은 처방이었다
-    review_count = " · ".join(f"{k} {v}" for k, v in
-                              (("확대", n_up), ("지속", n_keep), ("축소", n_cut), ("판정 대상 아님", n_na)) if v)
-    review_read = (f"집행 중인 KODEX 이벤트 {len(review)}건 — {review_count}." if review
-                   else "집행 중인 KODEX 이벤트가 없다.")
+    # 집행 중인 KODEX 마케팅 — 규제 교차 경고(⑤)가 쓴다
+    marketed_names = D.marketed_kodex(rep_events)
 
     # 브랜드 발행량
     # 자금 상위
@@ -2820,7 +2810,6 @@ with tab_report:
         "campaigns": rep_campaigns, "rival_events": rival_events,
         "flow_top": flow_top, "flow_kodex": flow_kodex,
         "did_all": did_all,
-        "review": review, "review_read": review_read,
         "emerging_names": emerging_names, "expanding_names": expanding_names,
         "expansion": EXPANSION_CANDS, "expansion_dropped": EXPANSION_DROPPED,
         "n_expanding": _n_exp, "aum_hurdle": D.AUM_MARKETABLE,
@@ -2860,7 +2849,7 @@ with tab_report:
         _b = ctx["bench_ret"]
         kpis = [("KRX300 주간", f"{_b:+.1f}%" if _b is not None else "—", COOL if (_b or 0) < 0 else RED),
                 ("집행 이벤트", f"{len(rep_campaigns)}건", INK),
-                ("축소 검토", f"{n_cut}건", COOL)]
+                ("확산기 후보", f"{len(EXPANSION_CANDS)}건", "#2E7D5B")]
         cells = "".join(
             f'<div style="flex:1;text-align:center;"><div style="font-size:0.66rem;color:{GRAY};">{k}</div>'
             f'<div style="font-size:1.05rem;font-weight:800;color:{c};margin-top:2px;">{v}</div></div>'
@@ -2869,44 +2858,10 @@ with tab_report:
                     unsafe_allow_html=True)
     st.write("")
 
-    # ══════════ A. 현재 마케팅 점검 (핵심) ══════════
-    sub_header("A", "현재 마케팅 점검", review_count or "집행 중인 이벤트 없음")
-    if review:
-        _vc = {"지속": ("#2E7D5B", "#EAF7EF"), "확대": ("#2E7D5B", "#EAF7EF"),
-               "지속·관찰": ("#B0801F", "#FDF6E7"), "지속·신중": ("#B0801F", "#FDF6E7"),
-               "축소": ("#2C63B5", "#EAF0FD")}
-        rows = ""
-        for r in review:
-            col, bg = _vc.get(r["판정"], ("#5C6572", "#F2F4F7"))
-            v = r.get("개인강도")
-            flow = ("신규상장" if v is not None and v >= 40 else
-                    f"{v:+.2f}%" if v is not None else "—")
-            fcol = GRAY if (v is None or v >= 40) else (RED if v > 0 else COOL)
-            rows += (
-                f'<div style="display:flex;align-items:center;gap:10px;padding:9px 0;'
-                f'border-bottom:1px solid #F0F2F7;">'
-                f'<span style="font-size:0.68rem;font-weight:800;color:{col};background:{bg};'
-                f'border-radius:20px;padding:3px 10px;white-space:nowrap;min-width:70px;'
-                f'text-align:center;">{r["판정"]}</span>'
-                f'<span style="flex:1;font-size:0.84rem;font-weight:700;">'
-                f'{r["표기명"].replace("KODEX ","")}</span>'
-                f'<span style="font-size:0.72rem;color:{GRAY};white-space:nowrap;">{r["국면"]}</span>'
-                f'<span style="font-size:0.78rem;font-weight:700;color:{fcol};white-space:nowrap;'
-                f'min-width:66px;text-align:right;">{flow}</span></div>')
-        # 하단 요약 박스는 뺐다 — 판정은 위 행에, 건수는 부제와 KPI에 이미 있다.
-        st.markdown(f'<div class="card" style="padding:6px 18px 12px;">{rows}</div>',
-                    unsafe_allow_html=True)
-        with st.expander("판정 근거 자세히"):
-            for r in review:
-                st.markdown(f"**[{r['판정']}] {r['표기명']}** — {r['근거']}")
-    else:
-        st.info("현재 집행 중인 KODEX 마케팅이 감지되지 않았습니다.")
-    st.write("")
-
-    # ══════════ B · C ══════════
+    # ══════════ A · B ══════════
     b1, b2 = st.columns(2, gap="large")
     with b1:
-        sub_header("B", "확산기 섹터 마케팅 후보",
+        sub_header("A", "확산기 섹터 마케팅 후보",
                    f"확산 {_n_exp}개 중 후보 {len(EXPANSION_CANDS)}건 · 거래대금 순")
         _hurdle = D.AUM_MARKETABLE
         _drop = " · ".join(f'{k} {len(v)}({"·".join(v)})' for k, v in EXPANSION_DROPPED.items())
@@ -2964,7 +2919,7 @@ with tab_report:
                 unsafe_allow_html=True)
     with b2:
         _n_tsec = len(niche_sectors)
-        sub_header("C", "신규 ETF 출시 후보",
+        sub_header("B", "신규 ETF 출시 후보",
                    f"태동·확산 {_n_tsec}개 섹터 · KODEX에 없는 세부 테마 {len(niche_all)}건 중 "
                    f"출시 검토 {len(niche_go)}건")
 
@@ -3065,7 +3020,7 @@ with tab_report:
     # ══════════ DiD 요약 — ③이 잰 이벤트 전 건 ══════════
     if did_all:
         _n_ok = sum(1 for r in did_all if r["did"] is not None)
-        sub_header("D", "이벤트 효과 검증",
+        sub_header("C", "이벤트 효과 검증",
                    f"집행 {len(did_all)}건 중 측정 {_n_ok}건 · 집행 기간 평균 기준")
         _rows = ""
         for r in did_all:
@@ -3156,7 +3111,7 @@ with tab_reg:
     rel = [r for r in regs if r["관련"]]
 
     # ── 집행 중 마케팅 × 규제 교차 경고
-    _rev_names = [r["표기명"] for r in review] if "review" in dir() else []
+    _rev_names = marketed_names if "marketed_names" in dir() else []
     alerts = []
     for r in rel:
         for nm in _rev_names:
