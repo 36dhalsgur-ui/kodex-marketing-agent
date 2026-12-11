@@ -1,4 +1,4 @@
-"""주간 배치 수집기 — RRG 시그널 보드용 실데이터 (22개 섹터·테마).
+"""주간 배치 수집기 — 섹터 시그널 보드(상대강도 국면)용 실데이터 (26개 섹터·테마).
 
 실행: 주 1회 (금요일 장마감 후) 로컬에서
   python scripts/weekly_batch.py
@@ -17,7 +17,9 @@
   ※ 3군은 구성종목이 해외 주식이라 KRX 투자자별 순매수가 존재하지 않는다 → 수급 없음.
 
 방법론:
-- 단계: RRG — 상대강도(가격/벤치마크)의 26주 평균 대비 수준 × 4주/12주 평균 모멘텀
+- 단계: 상대강도 국면 — 상대강도(가격/벤치마크)의 26주 평균 대비 수준 × 4주/13주 평균 모멘텀
+  (RRG에서 착안. JdK RS-Ratio·RS-Momentum 원 공식은 비공개라 계산식·기간은 직접 정했다. 13주 = 정확히 한 분기 —
+   2026-12에 12주에서 바꿨다. 이번 주 국면 변화 0건, 최근 12주 312건 중 11건만 달라짐)
   (수준−·모멘텀+ = 태동기 / +·+ = 확산기 / +·− = 과열기 / −·− = 쇠퇴기)
 - 수급 확인: 구성종목의 최근 13주(분기) 순매수 합의 부호 — 큰손(외국인+기관) × 개인 2×2
   (태동형 큰손+/개인− · 확산형 +/+ · 과열형 −/+ · 쇠퇴형 −/−)
@@ -87,6 +89,7 @@ from krx_api import KrxApiError, series_from, snapshots, trading_dates  # noqa: 
 
 UNIVERSE = ROOT / "data" / "sector_universe.json"
 FLOW_WEEKS = 13                 # 수급 창 — 13주(분기) 순매수 합
+RS_LONG, RS_MID, RS_SHORT = 26, 13, 4   # RS수준 기준(반년) · 모멘텀 중기(분기) · 단기(약 1개월)
 IDX_SVC = "idx/krx_dd_trd"      # 지수 — 섹터지수 17 + KRX 300이 한 응답에 온다
 ETF_SVC = "etp/etf_bydd_trd"    # ETF — 전 종목 시세·NAV·순자산·상장좌수
 
@@ -244,7 +247,7 @@ def main():
         row = {"섹터": name,
                "군": "해외" if bkey != "KRX300" else ("테마" if cfg["price"][0] == "etf" else "KRX섹터"),
                "벤치마크": BENCH_LABEL[bkey], "KODEX": cfg["kodex"]}
-        # ── 가격 → RRG
+        # ── 가격 → 상대강도 국면
         try:
             px = w = price_of(cfg)
             if len(w) >= 2:
@@ -253,14 +256,19 @@ def main():
             if len(rs) < 27:
                 row.update({"단계": "관망", "비고": f"이력 {len(rs)}주 — 26주 미달"})
             else:
-                ratio = float((rs.iloc[-1] / rs.rolling(26).mean().iloc[-1] - 1) * 100)
-                mom = float((rs.rolling(4).mean().iloc[-1] / rs.rolling(12).mean().iloc[-1] - 1) * 100)
-                path = []
-                for lag in (8, 4, 0):
+                def _rrg(lag: int = 0) -> tuple[float, float]:
                     sub = rs.iloc[: len(rs) - lag] if lag else rs
-                    r = (sub.iloc[-1] / sub.rolling(26).mean().iloc[-1] - 1) * 100
-                    m = (sub.rolling(4).mean().iloc[-1] / sub.rolling(12).mean().iloc[-1] - 1) * 100
-                    path.append(quad(r, m))
+                    r = (sub.iloc[-1] / sub.rolling(RS_LONG).mean().iloc[-1] - 1) * 100
+                    m = (sub.rolling(RS_SHORT).mean().iloc[-1] / sub.rolling(RS_MID).mean().iloc[-1] - 1) * 100
+                    return float(r), float(m)
+                ratio, mom = _rrg()
+                path = [quad(*_rrg(lag)) for lag in (8, 4, 0)]
+                # 전주 국면은 직전 산출 파일이 아니라 같은 공식으로 지난주를 다시 계산한다.
+                # 파일을 쓰면 같은 주를 다시 돌렸을 때 '같은 주의 이전 실행'이 전주가 되고
+                # (실측 2026-12-11: 목→목 실행분이 전주로 남아 AI·전력 쇠퇴→과열 전환을 놓쳤다),
+                # 공식을 바꾼 첫 주에는 공식 차이가 국면 변화처럼 잡힌다.
+                if len(rs) >= RS_LONG + 2:
+                    row["전주단계"] = quad(*_rrg(1))
                 row.update({
                     "단계": quad(ratio, mom),
                     "RS수준": round(ratio, 1), "RS모멘텀": round(mom, 1),
@@ -334,7 +342,7 @@ def main():
                 else:
                     row["수급비고"] = "수급 조회 실패"
 
-        if prev_stages.get(name):
+        if "전주단계" not in row and prev_stages.get(name):   # 시세 실패 시에만 직전 파일 값
             row["전주단계"] = prev_stages[name]
         print(f"  - {name}: {row.get('단계','?')} (수급 {row.get('구성종목수','–')}종목)")
         board.append(row)
@@ -356,7 +364,7 @@ def main():
          "주간구간": f"{week_start.isoformat()} ~ {week_end.isoformat()}",
          "벤치주간수익률": bench_wk_ret,
          "벤치주간수익률_해외": round(float((bench_us_w.iloc[-1] / bench_us_w.iloc[-2] - 1) * 100), 2),
-         "지표버전": "RRG 26/12/4주 · 수급 13주 부호(2×2)", "board": board},
+         "지표버전": "상대강도 국면 26/13/4주 · 수급 13주 부호(2×2)", "board": board},
         ensure_ascii=False, indent=2))
     n = sum(1 for r in board if r.get("단계") != "쇠퇴기")
     print(f"[완료] {OUT} — {len(board)}개 (비쇠퇴 {n}개)")

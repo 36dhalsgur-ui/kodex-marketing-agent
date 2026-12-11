@@ -1473,11 +1473,13 @@ with tab_trend:
         with st.expander("지표 설명 · 수치 근거"):
             st.markdown(
                 f"""
-##### 단계 판정 — RRG (Relative Rotation, 섹터 로테이션 표준 방법론)
+##### 단계 판정 — 상대강도 국면
 
 - **상대강도(RS)** = 섹터 가격 ÷ KRX 300 — 시장을 이기면 오르는 값
 - **RS수준** = 상대강도가 자기 26주(반년) 평균보다 몇 % 위/아래인가 → **강세/약세의 현재 위치**
-- **RS모멘텀** = 상대강도의 4주 평균이 12주 평균 대비 몇 %인가 → **강해지는 중/약해지는 중의 방향**
+- **RS모멘텀** = 상대강도의 4주 평균이 13주(한 분기) 평균 대비 몇 %인가 → **강해지는 중/약해지는 중의 방향**
+
+상대강도의 **수준**과 **방향**으로 4국면을 나눕니다. RRG(Relative Rotation Graph)의 아이디어에서 착안했고, 계산식과 기간은 직접 정했습니다 — RRG 원 공식은 공개되지 않아 Bloomberg 등의 값과는 다릅니다.
 
 | RS수준 | RS모멘텀 | 단계 | 뜻 |
 |--------|---------|------|-----|
@@ -1504,12 +1506,12 @@ with tab_trend:
 | 가격 (2군 5개 테마) | KODEX 테마 ETF 종가 | 방산·2차전지·조선·AI전력·원자력 |
 | 가격 (3군 4개 해외) | KODEX 해외 ETF 종가 | 미국반도체·미국AI전력·미국AI테크·미국우주항공 |
 | 수급 구성종목 명부 | 1군 = KRX 섹터지수 구성종목 / 2·3군 = ETF PDF | 공식 공시 명부 — 자의적 선별 없음 |
-| 투자자별 순매수 | KRX 정보데이터시스템 (투자자별 거래실적) | 주 1회 로컬 배치 수집 |
+| 투자자별 순매수 | 한국투자증권 KIS Open API (종목별 투자자 매매동향) | 주 1회 배치 수집 |
 | 벤치마크 | 국내 KRX 300 / 해외 KODEX 미국S&P500 | 코스닥 쏠림 왜곡 방지 · 해외는 달러 기준 시장과 비교 |
 
 ##### 알아둘 점
 
-- RRG 파라미터(26/12/4주)는 관행적 초기값이며, 과거 사이클 백테스트로 조정 예정입니다.
+- 기간(26/13/4주)은 반년·한 분기·약 한 달로 맞춘 값이며, 과거 데이터로 검증한 최적값은 아닙니다.
 - 경계값 부근(RS모멘텀 ±0.5 이내 등)에서는 라벨이 주 단위로 바뀔 수 있습니다 — 라벨보다 원값을 먼저 확인하세요.
 - 과열기의 대응(수확 지속 vs 소구 전환의 비중)은 데이터가 아니라 경영 판단의 영역입니다. 보드는 국면 정보와 근거까지만 제공합니다.
 """
@@ -2954,7 +2956,7 @@ with tab_report:
 
         def _niche_card(d: dict) -> str:
             _c, _bg = "#B0801F", "#FDF6E7"
-            _rate = f' · 규모의 {d["유입률"]:.0%}' if d["유입12주억"] > 0 else ""
+            _rate = f' · 규모의 {d["유입률"]:.0%}' if d["유입억"] > 0 else ""
             _near = d["최근접KODEX"].split(" · ") if d["최근접KODEX"] else ["없음", ""]
             _peers = " / ".join(f'{x["종목명"]} {x["순자산억"]:,.0f}억' for x in d["상품"][:4])
 
@@ -2976,7 +2978,7 @@ with tab_report:
                 f'<div style="display:flex;gap:20px;flex-wrap:wrap;margin-top:11px;padding:10px 0;'
                 f'border-top:1px solid {LINE};border-bottom:1px solid {LINE};">'
                 + _cell("시장 규모", f'{d["시장규모억"]:,.0f}억', f'경쟁 {len(d["상품"])}종이 모은 순자산')
-                + _cell(f"최근 {D.NICHE_FLOW_WEEKS}주 순유입", f'{d["유입12주억"]:+,.0f}억',
+                + _cell(f"최근 {D.NICHE_FLOW_WEEKS}주 순유입", f'{d["유입억"]:+,.0f}억',
                         f'지금도 돈이 들어오는가{_rate}')
                 + _cell("가장 가까운 KODEX", _near[1] or "—", _near[0])
                 + '</div>'
@@ -3007,7 +3009,7 @@ with tab_report:
         st.markdown(
             f'<div style="font-size:0.72rem;color:{FAINT};margin-top:6px;line-height:1.7;">'
             + ("관찰 — " + " · ".join(f'{d["가칭"].replace("KODEX ", "")}({d["섹터"]}) '
-                                     f'{d["시장규모억"]:,.0f}억 · {D.NICHE_FLOW_WEEKS}주 {d["유입12주억"]:+,.0f}억'
+                                     f'{d["시장규모억"]:,.0f}억 · {D.NICHE_FLOW_WEEKS}주 {d["유입억"]:+,.0f}억'
                                      for d in niche_watch) + "<br>" if niche_watch else "")
             + ("계열 보유 — " + " · ".join(
                 f'{d["가칭"].replace("KODEX ", "")}({d["섹터"]}) {d["시장규모억"]:,.0f}억 ↔ '

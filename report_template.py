@@ -396,7 +396,7 @@ def render_report(ctx: dict) -> str:
                 f'{ctx.get("n_niche", 0)}건 중 출시 검토 {len(_go)}건</div>')
     for gp in _go:
         _near = gp["최근접KODEX"].split(" · ") if gp.get("최근접KODEX") else ["없음", "—"]
-        _rate = f' (규모의 {gp["유입률"]:.0%})' if gp["유입12주억"] > 0 else ""
+        _rate = f' (규모의 {gp["유입률"]:.0%})' if gp["유입억"] > 0 else ""
         gap_html += (
             f'<div class="proposal"><div class="prop-head"><div>'
             f'<div class="prop-kicker">{_esc(gp["섹터"])} · {_esc(gp["국면"])}</div>'
@@ -407,8 +407,8 @@ def render_report(ctx: dict) -> str:
             f'<div class="prop-cell"><div class="pc-k">시장 규모</div>'
             f'<div class="pc-v">{gp["시장규모억"]:,.0f}억</div>'
             f'<div class="pc-d">경쟁 {len(gp["상품"])}종이 모은 순자산 합계</div></div>'
-            f'<div class="prop-cell"><div class="pc-k">최근 12주 순유입</div>'
-            f'<div class="pc-v">{gp["유입12주억"]:+,.0f}억</div>'
+            f'<div class="prop-cell"><div class="pc-k">최근 13주 순유입</div>'
+            f'<div class="pc-v">{gp["유입억"]:+,.0f}억</div>'
             f'<div class="pc-d">지금도 돈이 들어오는가{_esc(_rate)}</div></div>'
             f'<div class="prop-cell"><div class="pc-k">가장 가까운 KODEX</div>'
             f'<div class="pc-v">{_esc(_near[1] if len(_near) > 1 else "—")}</div>'
@@ -420,8 +420,8 @@ def render_report(ctx: dict) -> str:
         gap_html += '<p class="note">이번 주는 출시 기준을 넘는 세부 테마가 없다.</p>'
     gap_html += (
         '<p class="note">태동·확산 섹터의 경쟁 상품 중 KODEX 어느 상품과도 구성종목이 70% 이상 '
-        '겹치지 않는 것을 세부 테마로 묶고, 시장 규모 3,000억 이상 + 최근 12주 순유입 플러스'
-        '(또는 1,000억 이상 + 12주 순유입이 규모의 30% 이상)인 곳만 올린다.'
+        '겹치지 않는 것을 세부 테마로 묶고, 시장 규모 3,000억 이상 + 최근 13주 순유입 플러스'
+        '(또는 1,000억 이상 + 13주 순유입이 규모의 30% 이상)인 곳만 올린다.'
         + (" 관찰(규모는 되나 자금 유입 없음) — " + _esc(" · ".join(
             f'{w["가칭"].replace("KODEX ", "")}({w["섹터"]}) {w["시장규모억"]:,.0f}억'
             for w in _watch)) + "." if _watch else "")
@@ -446,7 +446,7 @@ def render_report(ctx: dict) -> str:
   </div>
 
   <div class="strip">
-    <div class="strip-label"><span>{ctx['n_sectors']}개 섹터 국면 분포 (KRX 상대강도·RRG)</span>
+    <div class="strip-label"><span>{ctx['n_sectors']}개 섹터 국면 분포 (상대강도 국면)</span>
       <span>{_esc(ctx['regime'])}</span></div>
     <div class="bar">{bar}</div>
   </div>

@@ -233,7 +233,7 @@ def _reul(w: str) -> str:    # 을/를
     return f"{w}을" if j else f"{w}를"
 
 
-# 국면(RRG 22섹터)에 매핑되는 ETF 테마만 국면 판정 대상 — 나머지는 전략상품(레짐 로직)
+# 국면(상대강도 국면 섹터)에 매핑되는 ETF 테마만 국면 판정 대상 — 나머지는 전략상품(레짐 로직)
 # 테마×시장 → 시그널 보드 섹터. 이름이 아니라 '실제로 담는 종목이 같은가'로 잇는다.
 #
 # 시장을 빼고 테마 이름만으로 찾으면 해외 상품이 국내 섹터 국면으로 판정된다.
@@ -1602,8 +1602,8 @@ NICHE_CLUSTER_MIN = 50.0   # 경쟁 상품끼리 이만큼 겹치면 같은 세�
 NICHE_CORR_SAME = 0.95     # 해외 상품: KODEX와 일별 수익률 상관이 이 이상이면 같은 상품
 NICHE_CORR_CLUSTER = 0.90
 NICHE_GROWTH_FLOOR = 1000.0   # 성장 경로의 최소 규모(억) — 50억에 20억 들어온 걸 '급성장'이라 하지 않게
-NICHE_GROWTH_RATE = 0.30      # 12주 순유입이 규모의 30% 이상이면 커지는 시장
-NICHE_FLOW_WEEKS = 12
+NICHE_GROWTH_RATE = 0.30      # 13주 순유입이 규모의 30% 이상이면 커지는 시장
+NICHE_FLOW_WEEKS = 13          # 최근 한 분기 — 섹터 보드 수급·RS모멘텀 중기와 같은 기간
 # KIS는 해외 자산 구성종목을 주지 않아 혼합 상품은 국내분만 100%로 잡힌다
 # (실측: ACE 구글밸류체인액티브 = SK하이닉스 100%). 국내 섹터 판정에서 뺀다.
 _NICHE_OVERSEAS = re.compile(r"글로벌|미국|구글|애플|엔비디아|테슬라|일라이릴리|대만|아시아|"
@@ -1637,8 +1637,8 @@ def launch_niche_review(board: list[dict], flows: dict, holdings: dict, rosters:
       4. 계열 보유 — 묶음 안 상품 하나라도 삼성 계열(KoAct) 상품과 겹침 70% 이상
                      (해외는 상관 0.95 이상)이면 그룹이 이미 그 테마를 운용 중이라 뺀다.
       5. 시장성 — 경쟁사가 실제로 모은 돈과 지금 들어오는 돈으로 판정한다.
-           출시 검토: 규모 3,000억 이상 + 12주 순유입 플러스
-                     또는 규모 1,000억 이상 + 12주 순유입이 규모의 30% 이상(커지는 시장)
+           출시 검토: 규모 3,000억 이상 + 13주 순유입 플러스
+                     또는 규모 1,000억 이상 + 13주 순유입이 규모의 30% 이상(커지는 시장)
            관찰     : 규모는 되는데 자금이 정체·유출
            보류     : 규모가 작다
     """
@@ -1782,15 +1782,15 @@ def launch_niche_review(board: list[dict], flows: dict, holdings: dict, rosters:
             out.append({
                 "섹터": sec, "국면": stage_of.get(sec, ""), "가칭": f"KODEX {_niche_label(lead['종목명'])}",
                 "대표": lead["종목명"], "판정": verdict, "근거": why,
-                "시장규모억": size, "유입12주억": f12, "유입률": rate,
+                "시장규모억": size, "유입억": f12, "유입률": rate,
                 "상품": [{"종목명": g[0]["종목명"], "순자산억": g[0].get("순자산억") or 0,
-                          "유입12주억": flow(g[0])} for g in group],
+                          "유입억": flow(g[0])} for g in group],
                 "최근접KODEX": near_txt,
                 "계열상품": aff_hit["종목명"] if aff_hit else "",
                 "계열순자산억": (aff_hit.get("순자산억") or 0) if aff_hit else 0,
             })
     rank = {"출시 검토": 0, "관찰": 1, "계열 보유": 2, "보류": 3}
-    out.sort(key=lambda x: (rank[x["판정"]], -x["유입12주억"] if x["판정"] == "출시 검토" else -x["시장규모억"]))
+    out.sort(key=lambda x: (rank[x["판정"]], -x["유입억"] if x["판정"] == "출시 검토" else -x["시장규모억"]))
     return out, summary
 
 
