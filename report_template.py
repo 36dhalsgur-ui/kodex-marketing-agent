@@ -9,56 +9,63 @@ from __future__ import annotations
 
 import datetime as dt
 import html
+import re
 
 
 def _esc(s) -> str:
     return html.escape(str(s)) if s is not None else ""
 
 
+# 끝 글자 받침 — 조사를 고르는 기준. 한글만 보면 'S&P 500'·'NASDAQ 100'처럼
+# 숫자·영문으로 끝나는 지수명에 조사가 틀린다(500 → 오백, 100 → 백: 받침 ㄱ).
+_DIGIT_JONG = {"1": 8, "2": 0, "3": 16, "4": 0, "5": 0, "6": 1, "7": 8, "8": 8, "9": 0}
+_LATIN_JONG = {"L": 8, "M": 16, "N": 4, "R": 8}    # 엘·엠·엔·알 — 나머지 알파벳은 받침 없음
+
+
+def _jong(word: str) -> int:
+    """끝 글자 받침 번호(0 = 받침 없음, 8 = ㄹ). 숫자는 읽는 소리, 영문은 알파벳 이름으로."""
+    w = (word or "").rstrip()
+    if not w:
+        return 0
+    m = re.search(r"\d+$", w)
+    if m:
+        d = m.group(0).lstrip("0")
+        if not d:
+            return 21                              # 영
+        if d.endswith("000"):
+            return 4                               # 천·만
+        if d.endswith("00"):
+            return 1                               # 백
+        if d.endswith("0"):
+            return 17                              # 십
+        return _DIGIT_JONG[d[-1]]
+    c = w[-1]
+    if c.isascii() and c.isalpha():
+        return _LATIN_JONG.get(c.upper(), 0)
+    o = ord(c)
+    return (o - 0xAC00) % 28 if 0xAC00 <= o <= 0xD7A3 else 0
+
+
 def _ga(word: str) -> str:
     """이/가 조사 — 받침 있으면 '이', 없으면 '가'."""
     if not word:
         return word
-    c = ord(word[-1])
-    if 0xAC00 <= c <= 0xD7A3:
-        return f"{word}이" if (c - 0xAC00) % 28 else f"{word}가"
-    return f"{word}가"
+    return f"{word}이" if _jong(word) else f"{word}가"
 
 
 def _reul(word: str) -> str:
     """을/를 조사만 반환 — 태그 뒤에 붙일 때 사용."""
-    if not word:
-        return "를"
-    c = ord(word[-1])
-    if 0xAC00 <= c <= 0xD7A3:
-        return "을" if (c - 0xAC00) % 28 else "를"
-    return "를"
+    return "을" if _jong(word) else "를"
 
 
 def _ida(word: str) -> str:
     """(이)다 — 받침 있으면 '이다'. regime 값이 바뀌어도 어미가 어긋나지 않게."""
-    if not word:
-        return "다"
-    c = ord(word[-1])
-    if 0xAC00 <= c <= 0xD7A3:
-        return "이다" if (c - 0xAC00) % 28 else "다"
-    return "다"
+    return "이다" if _jong(word) else "다"
 
 
 def _eun(word: str) -> str:
     """은/는 조사만 반환. 테마명이 매주 바뀌어 고정하면 어긋난다."""
-    if not word:
-        return "는"
-    c = ord(word[-1])
-    if 0xAC00 <= c <= 0xD7A3:
-        return "은" if (c - 0xAC00) % 28 else "는"
-    return "는"
-
-
-def _jong(word: str) -> int:
-    """끝 글자 받침 번호(0 = 받침 없음, 8 = ㄹ). 한글이 아니면 0."""
-    c = ord(word[-1]) if word else 0
-    return (c - 0xAC00) % 28 if 0xAC00 <= c <= 0xD7A3 else 0
+    return "은" if _jong(word) else "는"
 
 
 def _wa(word: str) -> str:
@@ -81,15 +88,16 @@ def build_lead(ctx: dict, polite: bool = False) -> str:
         return formal if polite else plain
 
     out = []
-    # 1) 시장 — 코스피·코스닥(리포트 주 금→금)과 순유입 상위 테마
+    # 1) 시장 — 코스피·코스닥(리포트 주 금→금)과 순유입 상위 기초지수(KRX 공식 분류 주식형)
     mk = ctx.get("mkt_week") or {}
-    ft = ctx.get("flow_themes") or []
+    ft = ctx.get("flow_index") or []
     idx = ", ".join(f"{k} <b>{v:+.1f}%</b>" for k, v in mk.items())
     if ft:
-        flow = ("ETF 자금은 " + (f"<b>{_esc(ft[0][0])}</b>(+{ft[0][1]:,.0f}억){_wa(ft[0][0])} "
-                                f"<b>{_esc(ft[1][0])}</b>(+{ft[1][1]:,.0f}억){_ro(ft[1][0])}"
-                                if len(ft) > 1 else
-                                f"<b>{_esc(ft[0][0])}</b>(+{ft[0][1]:,.0f}억){_ro(ft[0][0])}")
+        flow = ("ETF 자금은 기초지수별로 "
+                + (f"<b>{_esc(ft[0][0])}</b>(+{ft[0][1]:,.0f}억){_wa(ft[0][0])} "
+                   f"<b>{_esc(ft[1][0])}</b>(+{ft[1][1]:,.0f}억)에"
+                   if len(ft) > 1 else
+                   f"<b>{_esc(ft[0][0])}</b>(+{ft[0][1]:,.0f}억)에")
                 + f" 가장 많이 들어{_e('왔다', '왔습니다')}.")
         out.append(f"이번 주 {idx}{_e('였고', '였고')}, {flow}" if idx else f"이번 주 {flow}")
     elif idx:

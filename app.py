@@ -2695,15 +2695,21 @@ with tab_report:
     mkt_week = load_index_week(*_rng) if len(_rng) == 2 and all(_rng) else {}
     # 테마별 순유입 — 파킹형(환율·통화)·채권·시장대표·기타는 '어느 테마로 갔나'가
     # 아니라 대기 자금·헤지라 뺀다(실측 11월 3주 환율·통화 +1.6조가 1위로 잡혔다).
-    _FLOW_SKIP = {"환율·통화", "채권", "시장대표", "기타"}
-    _th: dict[str, float] = {}
+    # 자금 흐름 — KRX 공식 분류의 주식형만, 공식 기초지수명별로 묶는다(인버스 제외).
+    # 예전엔 상품명 키워드 테마로 묶어 확인할 수 없는 이름이 나왔다: '빅테크 +2,729억'의
+    # 실체는 나스닥100 ETF(+2,835억)였고 이름에 '빅테크'가 든 ETF는 −37억이었다.
+    # 또 '시장대표'를 빼느라 그 주 1위 S&P 500(+3,245억)이 문장에서 사라졌다(2026-12 1주).
+    # 채권·MMF·혼합자산은 시장 방향보다 대기 자금이라 뺀다 — 공식 기초자산분류 기준.
+    _ix: dict[str, float] = {}
     for _e in (D.load_etf_flows() or {}).get("etfs", []):
-        if _e.get("테마") in _FLOW_SKIP:
+        _k = D.krx_class(_e["종목명"])
+        if not _k or _k.get("기초자산분류") != "주식" or "인버스" in (_k.get("추적배수") or ""):
             continue
+        _lb = D.index_label(_k.get("기초지수명", ""))
         for _x in _e.get("주간", []):
-            if _x.get("주차") == report_week:
-                _th[_e["테마"]] = _th.get(_e["테마"], 0) + (_x.get("순유입억") or 0)
-    flow_themes = [(k, v) for k, v in sorted(_th.items(), key=lambda x: -x[1]) if v > 0][:2]
+            if _x.get("주차") == report_week and _lb:
+                _ix[_lb] = _ix.get(_lb, 0) + (_x.get("순유입억") or 0)
+    flow_index = [(k, v) for k, v in sorted(_ix.items(), key=lambda x: -x[1]) if v > 0][:2]
     # 후보 변화 — 같은 판정을 전주 국면에 돌려 지난주 후보와 비교한다
     _prev_cands, _ = D.expansion_marketing_candidates(
         [{**r, "단계": r.get("전주단계") or r.get("단계")} for r in BOARD],
@@ -2819,7 +2825,7 @@ with tab_report:
         "niche_go": niche_go, "niche_watch": niche_watch, "n_niche": len(niche_all),
         "n_niche_hold": len(niche_hold), "niche_sectors": niche_sectors, "niche_aff": niche_aff,
         "search": rep_search,
-        "mkt_week": mkt_week, "flow_themes": flow_themes,
+        "mkt_week": mkt_week, "flow_index": flow_index,
         "exp_new": exp_new, "exp_out": exp_out,
     }
 

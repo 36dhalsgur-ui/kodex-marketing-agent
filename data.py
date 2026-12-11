@@ -144,6 +144,42 @@ def classify_etf(name: str) -> tuple[str, str]:
     return theme, market
 
 
+# ── KRX 공식 ETF 분류 — 정보데이터시스템 'ETF 전종목 기본정보' ─────────────
+# 위 키워드 분류(ETF_THEMES·ETF_MARKETS)는 직접 정한 규칙이라 보는 사람이 확인할 수
+# 없고 틀리기도 한다(실측 2026-12-11: 기초시장 68개 오분류, '채권' 테마 63개가 공식으로는
+# 혼합자산·기타, KODEX 은행이 '은' 때문에 '금·원자재'). 화면 문구와 판정은 공식 분류를 쓴다.
+# Open API에는 이 정보가 없어(404) 사람이 CSV를 내려받아 넣는다 — 신규 상장이 쌓이면
+# 다시 받는다. 파일에 없는 상품(신규 상장·상장폐지)은 None — 분류를 추측하지 않는다.
+KRX_ETF_BASE_PATH = Path(__file__).parent / "data" / "krx_etf_base.csv"
+_krx_base_cache: dict = {}
+
+
+def krx_etf_base() -> dict[str, dict]:
+    """{단축코드: 행(dict)} — 기초지수명·기초시장분류·기초자산분류·추적배수·복제방법·운용사 등."""
+    if "rows" not in _krx_base_cache:
+        try:
+            import csv
+            with KRX_ETF_BASE_PATH.open(encoding="utf-8") as f:
+                _krx_base_cache["rows"] = {r["단축코드"]: r for r in csv.DictReader(f)}
+        except Exception:
+            _krx_base_cache["rows"] = {}
+    return _krx_base_cache["rows"]
+
+
+def krx_class(name: str) -> dict | None:
+    """ETF 이름 → KRX 공식 분류 행. 파일에 없으면 None."""
+    return krx_etf_base().get(_name_to_ticker().get(name, ""))
+
+
+def index_label(idx_name: str) -> str:
+    """공식 기초지수명을 문장에 쓸 이름으로 — 끝의 괄호 주석과 '지수'만 걷어낸다.
+    'KEDI 코리아 휴머노이드로봇산업 지수 (PR)' → 'KEDI 코리아 휴머노이드로봇산업'."""
+    s = (idx_name or "").strip()
+    while re.search(r"\s*\([^()]*\)\s*$", s):
+        s = re.sub(r"\s*\([^()]*\)\s*$", "", s)
+    return re.sub(r"\s*지수$", "", s).strip()
+
+
 # 삼성 계열 브랜드 — 모니터링 대상(ISSUERS)이 아니라 '우리 라인업'으로 본다.
 # 삼성액티브자산운용(2022년 삼성자산운용에서 분할)은 액티브 ETF를 KoAct로 낸다.
 # 출시 후보를 고를 때 KoAct가 이미 가진 상품과 비슷한 것은 피한다 — 실제로 두 회사는
