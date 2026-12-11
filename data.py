@@ -1680,7 +1680,13 @@ def expansion_marketing_candidates(board: list[dict], is_marketed, aum_of, tv_of
 
 
 # 신규 출시 판정 기준 — 공백이라고 다 채울 일이 아니다. 출시 후 모을 수 있어야 한다.
-GAP_MARKET_VIABLE = 3000.0   # 테마 시장 규모(경쟁사 순자산 합, 억). 이 미만이면 수요 자체가 작다
+# 테마 시장 규모(경쟁사 순자산 합, 억). 이 미만이면 수요 자체가 작다.
+# 1,000억인 이유: KODEX는 늦게 들어가도 시장을 많이 가져온다. 같은 기초지수에 경쟁사보다
+# 늦게 상장한 KODEX 15개의 현재 점유율 중앙값 66%, 먼저 나온 경쟁 상품 합이 3,000억 미만이던
+# 13개의 KODEX 순자산 중앙값 714억(2026-12-11 실측). 상장폐지된 상품은 목록에 없어 낙관적인 값이다.
+# (예전엔 '3,000억 + 유입 플러스' 또는 '1,000억 + 13주 유입이 규모의 30% 이상' 두 갈래였는데,
+#  2,132억에 +411억이 들어온 시장은 떨어지고 3,000억에 +1억인 시장은 통과하는 식으로 뒤집혔다.)
+GAP_MARKET_VIABLE = 1000.0
 
 
 # ── 신규 ETF 출시 후보 — 태동·확산 섹터에서 '경쟁사엔 있고 KODEX엔 없는' 세부 테마
@@ -1696,8 +1702,6 @@ NICHE_SAME_AS_KODEX = 70.0  # KODEX 어느 상품과 이만큼 겹치면 이미 
 NICHE_CLUSTER_MIN = 50.0   # 경쟁 상품끼리 이만큼 겹치면 같은 세부 테마로 묶는다
 NICHE_CORR_SAME = 0.95     # 해외 상품: KODEX와 일별 수익률 상관이 이 이상이면 같은 상품
 NICHE_CORR_CLUSTER = 0.90
-NICHE_GROWTH_FLOOR = 1000.0   # 성장 경로의 최소 규모(억) — 50억에 20억 들어온 걸 '급성장'이라 하지 않게
-NICHE_GROWTH_RATE = 0.30      # 13주 순유입이 규모의 30% 이상이면 커지는 시장
 NICHE_FLOW_WEEKS = 13          # 최근 한 분기 — 섹터 보드 수급·RS모멘텀 중기와 같은 기간
 # KIS는 해외 자산 구성종목을 주지 않아 혼합 상품은 국내분만 100%로 잡힌다
 # (실측: ACE 구글밸류체인액티브 = SK하이닉스 100%). 국내 섹터 판정에서 뺀다.
@@ -1732,8 +1736,7 @@ def launch_niche_review(board: list[dict], flows: dict, holdings: dict, rosters:
       4. 계열 보유 — 묶음 안 상품 하나라도 삼성 계열(KoAct) 상품과 겹침 70% 이상
                      (해외는 상관 0.95 이상)이면 그룹이 이미 그 테마를 운용 중이라 뺀다.
       5. 시장성 — 경쟁사가 실제로 모은 돈과 지금 들어오는 돈으로 판정한다.
-           출시 검토: 규모 3,000억 이상 + 13주 순유입 플러스
-                     또는 규모 1,000억 이상 + 13주 순유입이 규모의 30% 이상(커지는 시장)
+           출시 검토: 규모 1,000억 이상 + 13주 순유입 플러스
            관찰     : 규모는 되는데 자금이 정체·유출
            보류     : 규모가 작다
     """
@@ -1863,9 +1866,6 @@ def launch_niche_review(board: list[dict], flows: dict, holdings: dict, rosters:
             elif size >= GAP_MARKET_VIABLE and f12 > 0:
                 verdict, why = "출시 검토", (f"경쟁 {len(group)}종이 {size:,.0f}억을 모았고 "
                                              f"최근 {len(weeks)}주에도 {f12:+,.0f}억이 들어왔습니다")
-            elif size >= NICHE_GROWTH_FLOOR and rate >= NICHE_GROWTH_RATE:
-                verdict, why = "출시 검토", (f"{size:,.0f}억으로 크진 않지만 최근 {len(weeks)}주에 "
-                                             f"{f12:+,.0f}억(규모의 {rate:.0%})이 들어온 커지는 시장입니다")
             elif size >= GAP_MARKET_VIABLE:
                 verdict, why = "관찰", (f"{size:,.0f}억 규모이나 최근 {len(weeks)}주 순유입 "
                                         f"{f12:+,.0f}억으로 자금이 들어오지 않습니다")
