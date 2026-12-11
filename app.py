@@ -1344,15 +1344,18 @@ with tab_trend:
             """수급 3주체를 한 줄로 — 세로 3줄이라 행이 과하게 높아지던 문제."""
             if r.get("외국인13주억") is None and r.get("큰손13주억") is None:
                 return f'<span style="color:{FAINT};">—</span>'
+            # 행마다 금액 자릿수가 달라 '외·연·개'가 들쭉날쭉했다 — 금액 칸 폭을 고정하고
+            # 오른쪽 정렬해 세 주체가 세로 열로 맞게 한다. 값이 없는 주체도 자리를 지킨다.
             parts = []
             for nm, v in (("외", r.get("외국인13주억")), ("연", r.get("연기금13주억")),
                           ("개", r.get("개인13주억"))):
-                if v is None:
-                    continue
-                c = RED if v > 0 else (COOL if v < 0 else FAINT)
-                parts.append(f'<span style="color:{FAINT};">{nm}</span> '
-                             f'<span style="color:{c};font-weight:700;">{eok(v)}</span>')
-            return '<span style="white-space:nowrap;">' + '<span style="color:#D7DCE5;"> · </span>'.join(parts) + '</span>'
+                c = FAINT if v is None else (RED if v > 0 else (COOL if v < 0 else FAINT))
+                parts.append(f'<span style="color:{FAINT};">{nm}</span>'
+                             f'<span style="display:inline-block;width:4.6em;text-align:right;'
+                             f'font-variant-numeric:tabular-nums;color:{c};font-weight:700;">'
+                             f'{"—" if v is None else eok(v)}</span>')
+            return ('<span style="white-space:nowrap;">'
+                    + '<span style="display:inline-block;width:1.1em;"></span>'.join(parts) + '</span>')
 
         def stage_rows(rows, stage, decline_order=False):
             """단계 배지를 첫 행에만 두고 나머지는 비워, 그룹이 시각적으로 묶이게 한다."""
