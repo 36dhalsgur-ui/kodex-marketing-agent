@@ -1966,10 +1966,15 @@ with tab_channel:
             f'<div style="font-size:0.76rem;color:{MUTED};line-height:1.65;'
             f'border-left:3px solid {BRAND};background:{BRAND_SOFT};'
             f'padding:8px 12px;border-radius:0 6px 6px 0;margin-bottom:12px;">'
-            f'01이 <b>지금 무엇을 걸어놨는지</b>를 본다면, 여기서는 그 캠페인이 '
-            f'<b>언제 시작해 언제 끝나는지</b>를 봅니다. 집행 기간이 명시돼 있어 '
-            f'③ 효과 측정에서 집행 시점을 정의하는 데 가장 적합한 신호입니다. '
-            f'{len(D.ISSUERS)}개 브랜드 전부에서 수집하며, 진행 중인 건이 있는 브랜드만 싣습니다.</div>',
+            f'각 브랜드 공식 홈페이지 이벤트 페이지에 올라온, 지금 진행 중인 이벤트와 기간입니다. '
+            f'어느 브랜드가 <b>어떤 상품을 어떤 방식</b>(퀴즈·보유 인증·신규 상장 기념 등)으로 '
+            f'<b>언제까지</b> 판촉하는지 볼 수 있습니다. '
+            f'{len(D.ISSUERS)}개 브랜드를 매주 확인하며, 진행 중인 건이 있는 브랜드만 싣습니다.'
+            # KODEX 이벤트가 걸려 있을 때만 ③과의 연결을 밝힌다 — 없는 주엔 의미 없는 문장이다
+            + (' KODEX 이벤트는 ③ 효과 측정의 집행 기간으로 쓰입니다.'
+               if any(e.get("상태") == "진행중"
+                      for e in ch_brands.get("KODEX", {}).get("이벤트목록", [])) else "")
+            + '</div>',
             unsafe_allow_html=True)
         # 진행 중이 없는 브랜드는 카드를 만들지 않는다 — '진행 중 0건'만 적힌 빈 카드가
         # 늘어나면 정작 걸려 있는 캠페인이 묻힌다. 대신 아래 한 줄로 확인 사실만 남긴다.
