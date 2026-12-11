@@ -75,12 +75,16 @@ import json, sys
 from datetime import date, timedelta
 from pathlib import Path
 
-today = date.today()
+today = date.today() - timedelta(days=1)   # 오늘 시세는 아직 미공개 — krx_api.trading_dates와 같은 기준
 last_fri = today - timedelta(days=(today.weekday() - 4) % 7)
 if today.weekday() < 4:
     last_fri = today - timedelta(days=today.weekday() + 3)
 
 stale = []
+# 금요일 종가가 실제로 들어갔나 — 공개 전이면 목요일 종가로 대신 계산된다
+_fc = Path("data/cache/krx_api/idx_krx_dd_trd") / f"{last_fri:%Y%m%d}.json"
+if not (_fc.exists() and json.loads(_fc.read_text())):
+    print(f"  ! {last_fri} 시세 없음 — 휴장일이 아니면 KRX 미공개(목요일 종가로 계산됨)")
 sb = Path("data/signal_board.json")
 if sb.exists():
     board = json.loads(sb.read_text())

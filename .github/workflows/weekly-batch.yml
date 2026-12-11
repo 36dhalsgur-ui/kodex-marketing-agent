@@ -1,15 +1,18 @@
 name: 주간 데이터 갱신
 
-# 토요일 09:00 KST = 토요일 00:00 UTC
+# 토요일 14:00 KST = 토요일 05:00 UTC
 #
-# 로컬 launchd가 금요일 21:00 KST에 같은 계정으로 돈다. KRX 공식 계정은 동시 세션을
+# KRX는 그날 시세를 다음 날 오전에 공개한다. 금요일 밤에 돌면 금요일 종가가 없어
+# 주간 수익률이 목→목으로 계산됐다(2026-12 수정). 그래서 토요일 오전 이후에만 돈다.
+#
+# 로컬 launchd가 토요일 10:00 KST에 같은 계정으로 돈다. KRX 공식 계정은 동시 세션을
 # 하나만 허용해서, 두 경로가 같은 시각에 겹치면 서로의 세션을 무효화하고 이후 조회가
 # 전부 'LOGOUT'으로 실패한다(실측 2026-07-31 — 26개 섹터 중 15개 유실).
-# Actions는 로컬이 꺼져 있거나 실패했을 때의 백업이므로 12시간 뒤로 뗀다.
+# Actions는 로컬이 꺼져 있거나 실패했을 때의 백업이므로 로컬(약 2시간) 뒤로 뗀다.
 # 아래 '로컬 결과 확인' 단계에서 이번 주 데이터가 이미 있으면 스스로 건너뛴다.
 on:
   schedule:
-    - cron: "0 0 * * 6"
+    - cron: "0 5 * * 6"
   workflow_dispatch: {}      # Actions 탭에서 수동 실행 가능
 
 # 데이터 커밋·푸시 권한
@@ -61,7 +64,8 @@ jobs:
           today = date.today()
           friday = today - timedelta(days=(today.weekday() - 4) % 7)   # 직전(또는 오늘) 금요일
           manual = os.environ.get("EVENT") != "schedule"
-          fresh = asof >= friday.isoformat()
+          # 금요일 '이후'에 돈 결과여야 금요일 종가가 들어 있다(금요일 밤 실행분은 목요일 종가)
+          fresh = asof > friday.isoformat()
           print(f"asof={asof} · 기준 금요일={friday} · 수동={manual} · 최신={fresh}")
           print("no" if (fresh and not manual) else "yes")
           EOF

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  주간 데이터 갱신 — macOS launchd (금요일 21:00)
+  주간 데이터 갱신 — macOS launchd (토요일 10:00 — KRX가 금요일 시세를 토요일 오전에 공개)
 
   설치:
     cp scripts/launchd/com.kodex.weekly-batch.plist ~/Library/LaunchAgents/
@@ -44,8 +44,8 @@
 
     <key>StartCalendarInterval</key>
     <dict>
-        <key>Weekday</key><integer>5</integer>   <!-- 5 = 금요일 -->
-        <key>Hour</key><integer>21</integer>
+        <key>Weekday</key><integer>6</integer>   <!-- 6 = 토요일 -->
+        <key>Hour</key><integer>10</integer>
         <key>Minute</key><integer>0</integer>
     </dict>
 

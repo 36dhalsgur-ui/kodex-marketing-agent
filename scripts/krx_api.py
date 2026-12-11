@@ -95,8 +95,15 @@ def fetch(service: str, bas_dd: str, use_cache: bool = True) -> list[dict]:
     if rows is None:
         raise KrxApiError(f"{path} {bas_dd} — 목록 없음: {str(body)[:200]}")
 
-    cf.parent.mkdir(parents=True, exist_ok=True)
-    cf.write_text(json.dumps(rows, ensure_ascii=False))
+    # KRX는 그날 시세를 다음 날 오전에 공개한다. 그 전에 부르면 휴장일처럼 0건이 오는데,
+    # 이걸 저장하면 영영 휴장일로 남는다 — 금요일 밤 배치가 매주 금요일을 0건으로 저장해
+    # 주간 종가가 목요일로 밀렸다(실측 2026-08-21~12-04, 주간 수익률이 목→목).
+    # 최근 7일 안의 0건은 저장하지 않고 다음 실행 때 다시 받는다. 진짜 휴장일은 그 뒤에 저장된다.
+    from datetime import date as _date, datetime as _dt
+    recent = (_date.today() - _dt.strptime(bas_dd, "%Y%m%d").date()).days < 7
+    if rows or not recent:
+        cf.parent.mkdir(parents=True, exist_ok=True)
+        cf.write_text(json.dumps(rows, ensure_ascii=False))
     return rows
 
 
@@ -122,7 +129,9 @@ def trading_dates(weeks: int = 53, end: "date | None" = None,
     '마지막 완결 주'로 고정되도록 기존 배치와 같은 규칙을 지킨다.
     """
     from datetime import date as _date, timedelta
-    end = end or _date.today()
+    # 그날 시세는 다음 날 오전에 공개된다 — 오늘은 아직 없는 날로 본다.
+    # 금요일에 돌리면 지난주까지, 토요일에 돌리면 어제(금)까지가 완결 주다.
+    end = end or (_date.today() - timedelta(days=1))
     last_fri = end - timedelta(days=(end.weekday() - 4) % 7)
     out: dict[str, str] = {}
     for i in range(weeks):

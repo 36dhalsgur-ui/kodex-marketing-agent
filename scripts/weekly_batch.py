@@ -156,7 +156,7 @@ def main():
     # ── 시세 수집 — 거래일을 지수 API로 정하고 두 소스를 같은 날짜에 맞춘다.
     # 휴장일에 지수는 0건, ETF는 종가가 빈 행을 주므로 각자 되짚으면 어긋난다.
     try:
-        dates = trading_dates(weeks=53, end=TODAY)
+        dates = trading_dates(weeks=53)   # 기준일은 krx_api 기본값(어제 — 오늘 시세는 미공개)
         isnap = snapshots(IDX_SVC, dates)
         esnap = snapshots(ETF_SVC, dates)
     except KrxApiError as e:
