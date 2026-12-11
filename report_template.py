@@ -187,7 +187,7 @@ td.num{text-align:right;} .up{color:var(--up); font-weight:700;} .down{color:var
 .blk-a{background:var(--navy);} .blk-b{background:var(--brand);} .blk-c{background:var(--keep);}
 .vd{display:inline-block; font-size:10.5px; font-weight:800; border-radius:20px; padding:3px 9px;
   color:#fff; white-space:nowrap; word-break:keep-all; line-height:1.35; text-align:center;}
-.vd-keep{background:var(--keep);} .vd-watch{background:var(--watch);} .vd-cut{background:var(--cut);}
+.vd-keep{background:var(--keep);} .vd-watch{background:var(--watch);} .vd-cut{background:var(--cut);} .vd-na{background:#8A94A3;}
 .rz{font-size:11.5px; color:var(--muted); line-height:1.5;}
 .revtbl{table-layout:fixed;} .revtbl td{word-break:keep-all; overflow-wrap:break-word;}
 .ph{font-size:11.5px; color:var(--muted); white-space:nowrap;}
@@ -342,7 +342,7 @@ def render_report(ctx: dict) -> str:
 
     # 05-A 현재 마케팅 점검
     vd_cls = {"지속": "vd-keep", "확대": "vd-keep", "지속·관찰": "vd-watch",
-              "지속·신중": "vd-watch", "축소": "vd-cut"}
+              "지속·신중": "vd-watch", "축소": "vd-cut", "판정 대상 아님": "vd-na"}
 
     def _rev_row(r: dict) -> str:
         v = r.get("개인강도")

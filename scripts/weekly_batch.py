@@ -246,7 +246,10 @@ def main():
         bw = BENCH_W[bkey]
         row = {"섹터": name,
                "군": "해외" if bkey != "KRX300" else ("테마" if cfg["price"][0] == "etf" else "KRX섹터"),
-               "벤치마크": BENCH_LABEL[bkey], "KODEX": cfg["kodex"]}
+               "벤치마크": BENCH_LABEL[bkey], "KODEX": cfg["kodex"],
+               # 이 섹터의 국면을 어떤 가격으로 재는지 — 상품 → 섹터 배정(data.product_sector)이
+               # '기초지수가 섹터 기준과 같은 상품'을 찾을 때 쓴다
+               "가격기준": {"종류": cfg["price"][0], "코드": cfg["price"][1]}}
         # ── 가격 → 상대강도 국면
         try:
             px = w = price_of(cfg)

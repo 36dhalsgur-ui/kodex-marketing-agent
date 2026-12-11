@@ -2730,11 +2730,13 @@ with tab_report:
     review = D.review_current_marketing(rep_events, rep_board, netbuy_df, report_week)
     n_cut = sum(1 for r in review if r["판정"] == "축소")
     n_keep = sum(1 for r in review if r["판정"].startswith("지속"))
-    review_read = (
-        f"하락장에서 방어·코어 상품 마케팅은 지속({n_keep}건), "
-        f"과열·쇠퇴 성장테마는 축소 검토({n_cut}건). 확대할 만한 상승 국면 캠페인은 이번 주 없음."
-        if n_dec >= n_sectors / 2 else
-        f"지속 {n_keep}건 · 축소 {n_cut}건 — 국면별로 집행 강도를 조정할 시점입니다.")
+    n_up = sum(1 for r in review if r["판정"] == "확대")
+    n_na = sum(1 for r in review if r["판정"] == "판정 대상 아님")
+    # 건수만 적는다 — 예전 문구('하락장에서 방어·코어 상품은 지속')는 국면을 보지 않은 처방이었다
+    review_count = " · ".join(f"{k} {v}" for k, v in
+                              (("확대", n_up), ("지속", n_keep), ("축소", n_cut), ("판정 대상 아님", n_na)) if v)
+    review_read = (f"집행 중인 KODEX 이벤트 {len(review)}건 — {review_count}." if review
+                   else "집행 중인 KODEX 이벤트가 없다.")
 
     # 브랜드 발행량
     # 자금 상위
@@ -2868,7 +2870,7 @@ with tab_report:
     st.write("")
 
     # ══════════ A. 현재 마케팅 점검 (핵심) ══════════
-    sub_header("A", "현재 마케팅 점검", f"지속 {n_keep} · 축소 {n_cut}")
+    sub_header("A", "현재 마케팅 점검", review_count or "집행 중인 이벤트 없음")
     if review:
         _vc = {"지속": ("#2E7D5B", "#EAF7EF"), "확대": ("#2E7D5B", "#EAF7EF"),
                "지속·관찰": ("#B0801F", "#FDF6E7"), "지속·신중": ("#B0801F", "#FDF6E7"),

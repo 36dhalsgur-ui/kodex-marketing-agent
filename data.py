@@ -269,7 +269,8 @@ def _reul(w: str) -> str:    # 을/를
     return f"{w}을" if j else f"{w}를"
 
 
-# 국면(상대강도 국면 섹터)에 매핑되는 ETF 테마만 국면 판정 대상 — 나머지는 전략상품(레짐 로직)
+# 키워드 테마 → 섹터. 지금은 ④-C 출시 후보(launch_niche_review)만 쓴다 — ④-A 마케팅 점검은
+# 아래 product_sector(공식 분류·구성종목)로 바꿨다. ④-C도 같은 방식으로 바꿀 예정.
 # 테마×시장 → 시그널 보드 섹터. 이름이 아니라 '실제로 담는 종목이 같은가'로 잇는다.
 #
 # 시장을 빼고 테마 이름만으로 찾으면 해외 상품이 국내 섹터 국면으로 판정된다.
@@ -298,7 +299,105 @@ _SECTOR_MAP = {
 def sector_for(theme: str, market: str) -> str | None:
     """테마×시장의 국면을 읽을 시그널 보드 섹터. 근거가 없으면 None(국면 미상)."""
     return _SECTOR_MAP.get((theme, market))
-_STRATEGY_THEMES = {"커버드콜", "채권", "시장대표", "배당", "금·원자재", "빅테크", "바이오"}
+
+
+# ── 상품 → 섹터 배정 — 마케팅 중인 상품의 국면을 어느 섹터로 읽을지 ─────────────
+# 예전엔 상품명 키워드 테마로 정했다(_SECTOR_MAP). 테마가 섹터에 안 이어지면 국면을 안 보고
+# '지속(전략상품)'이 됐다 — KODEX 은행('은'→금·원자재)·증권·건설·자동차가 그랬고, 이들은
+# 바로 ④-B가 확산기 후보로 추천하는 섹터였다. 'AI' 키워드 하나로 미국AI소프트웨어·에이전트
+# 상품이 미국AI전력에 붙기도 했다(실측 2026-12-11). 이제 공식 분류와 구성종목으로 정한다:
+#   0) KRX 공식 기초자산분류가 주식이 아니거나 인버스면 섹터 국면 대상이 아니다
+#   1) 기초지수가 그 섹터의 가격 기준(KRX 섹터지수, 또는 기준 ETF의 기초지수)과 같다
+#   2) 국내 — 보유 비중의 SECTOR_COV_MIN 이상이 한 섹터 구성종목이고 2위보다 MARGIN 이상 높다,
+#            또는 그 섹터 대표 KODEX 상품과 구성종목이 OVERLAP_MIN 이상 겹친다(DiD 대조군과 같은 선)
+#      해외 — 섹터 기준 ETF와 수익률 상관 CORR_MIN 이상 + 변동 폭 VOL_BAND(DiD와 같은 기준)
+# 80%를 쓰는 이유: 시장지수 상품도 삼성전자·SK하이닉스 때문에 정보기술 섹터 비중이 72%까지
+# 나온다(KODEX 200·KRX300). 그보다 높아야 섹터 상품이다.
+SECTOR_COV_MIN = 80.0
+SECTOR_COV_MARGIN = 10.0
+# 지주회사 → 사업회사로 간주. SK스퀘어는 SK하이닉스 지주회사이고 일별 수익률 상관 0.92
+# (2026-04-21~12-11, 159거래일 — 삼성전자↔SK하이닉스 0.89보다 높다).
+_LOOK_THROUGH = {"402340": "000660"}
+# 좁은 섹터 우선 — KRX 정보기술에도 삼성전자·SK하이닉스가 들어 있어, 반도체 상품의 정보기술
+# 비중이 반도체 비중 이상으로 나온다. 반도체 비중이 기준을 넘으면 더 구체적인 반도체로 본다.
+_SECTOR_PARENT = {"반도체": "정보기술"}
+_UNIVERSE_PATH = Path(__file__).parent / "data" / "sector_universe.json"
+
+
+def _sector_rosters() -> dict[str, set]:
+    """{섹터: 구성종목 티커 집합} — sector_universe.json(국내 섹터만 명부가 있다)."""
+    if "ros" not in _krx_base_cache:
+        try:
+            u = json.loads(_UNIVERSE_PATH.read_text())
+            _krx_base_cache["ros"] = {x["섹터"]: {m.get("티커") for m in x.get("종목", []) if m.get("티커")}
+                                      for x in u.get("sectors", [])}
+        except Exception:
+            _krx_base_cache["ros"] = {}
+    return _krx_base_cache["ros"]
+
+
+def product_sector(name: str, board: list) -> tuple[str | None, str]:
+    """상품의 국면을 읽을 시그널 보드 섹터와 그 근거. 섹터 상품이 아니면 (None, 이유)."""
+    k = krx_class(name)
+    if not k:
+        return None, "KRX 공식 분류에 없는 상품"
+    idx = index_label(k.get("기초지수명", ""))
+    if k.get("기초자산분류") != "주식":
+        return None, f"{k.get('기초자산분류')} 상품 · 기초지수 {idx}"
+    if "인버스" in (k.get("추적배수") or ""):
+        return None, f"인버스 상품 · 기초지수 {idx}"
+    code2name = {v: n for n, v in _name_to_ticker().items()}
+    refs = {}      # 섹터 → (기준 지수명, 기준 ETF 이름, 대표 KODEX, 해외 여부)
+    for r in board:
+        pr = r.get("가격기준") or {}
+        if pr.get("종류") == "index":
+            ix, etf = pr.get("코드"), None
+        elif pr.get("종류") == "etf":
+            ix, etf = (krx_etf_base().get(pr.get("코드")) or {}).get("기초지수명"), code2name.get(pr.get("코드"))
+        else:
+            ix, etf = None, None
+        refs[r["섹터"]] = (ix, etf, r.get("KODEX") or None, r.get("군") == "해외")
+    tix = _idx_key(k.get("기초지수명"))
+    for s, (ix, _e, _k, _a) in refs.items():
+        if ix and _idx_key(ix) == tix:
+            return s, f"기초지수가 {s} 섹터 기준과 같음 ({index_label(ix)})"
+    market = k.get("기초시장분류")
+    if market == "국내":
+        h = _holdings().get(_name_to_ticker().get(name, ""))
+        ros = _sector_rosters()
+        cov: dict[str, float] = {}
+        tot = sum(h.values()) if h else 0
+        if tot:
+            for s, (_i, _e, _k, abroad) in refs.items():
+                if not abroad and ros.get(s):
+                    cov[s] = 100 * sum(w for c, w in h.items() if _LOOK_THROUGH.get(c, c) in ros[s]) / tot
+        for child, parent in _SECTOR_PARENT.items():
+            c = cov.get(child, 0)
+            if c >= SECTOR_COV_MIN and cov.get(parent, 0) >= c:
+                rest = max((v for s, v in cov.items() if s not in (child, parent)), default=0)
+                if c - rest >= SECTOR_COV_MARGIN:
+                    return child, f"보유 비중의 {c:.0f}%가 {child} 섹터 종목"
+        ranked = sorted(cov.items(), key=lambda x: -x[1])
+        if ranked and ranked[0][1] >= SECTOR_COV_MIN and (
+                len(ranked) < 2 or ranked[0][1] - ranked[1][1] >= SECTOR_COV_MARGIN):
+            return ranked[0][0], f"보유 비중의 {ranked[0][1]:.0f}%가 {ranked[0][0]} 섹터 종목"
+        ovs = sorted(((holdings_overlap(name, kp) or 0, s, kp) for s, (_i, _e, kp, abroad) in refs.items()
+                      if kp and kp != name and not abroad), reverse=True)
+        if ovs and ovs[0][0] >= OVERLAP_MIN:
+            return ovs[0][1], f"{ovs[0][2]}와 구성종목 {ovs[0][0]:.0f}% 겹침"
+    elif market == "해외":
+        best = []
+        for s, (_i, etf, _k, abroad) in refs.items():
+            if not abroad or not etf or etf == name:
+                continue
+            c, _n = return_corr(name, etf)
+            v = vol_ratio(name, etf)
+            if c is not None and c >= CORR_MIN and v and VOL_BAND[0] <= v <= VOL_BAND[1]:
+                best.append((c, s, etf, v))
+        if best:
+            c, s, etf, v = max(best)
+            return s, f"{etf}와 수익률 상관 {c:.2f} · 변동 폭 {v:.2f}배"
+    return None, f"기초지수 {idx}" + (" (국내&해외)" if market == "국내&해외" else "")
 
 
 def review_current_marketing(events: list, board: list, netbuy_df, week: str) -> list[dict]:
@@ -306,14 +405,14 @@ def review_current_marketing(events: list, board: list, netbuy_df, week: str) ->
 
     반환: [{ETF, 표기명, 판정, rank, 국면, 개인강도, 근거}] — 확대>지속류>축소 순.
     규칙:
-      섹터 테마 상품 — 태동·확산→확대 / 과열→지속·신중(자금 이탈 시 축소) /
+      섹터 상품(product_sector가 섹터를 정한 것) — 태동·확산→확대 / 과열→지속·신중(자금 이탈 시 축소) /
                       쇠퇴→축소(재매집+자금유입이면 지속·관찰)
-      전략 상품(커버드콜·채권·코어) — 국면 대신 시장 레짐. 하락·변동성 장이면 방어 수요→지속
+      그 밖(시장지수·채권·혼합 등) — '판정 대상 아님'. 예전엔 '지속(전략상품)'에 '하락·변동성
+                      국면이라 방어 수요가 유지됩니다' 같은 근거 없는 처방을 붙였다.
       신규상장 유입은 확대 근거에서 제외.
     """
     stage = {r["섹터"]: r.get("단계", "") for r in board}
     smart = {r["섹터"]: (r.get("외국인13주억") or 0) + (r.get("연기금13주억") or 0) for r in board}
-    falling = sum(1 for r in board if r.get("단계") == "쇠퇴기") >= max(1, len(board) // 2)
 
     out, seen = [], set()
     for e in events:
@@ -326,23 +425,17 @@ def review_current_marketing(events: list, board: list, netbuy_df, week: str) ->
             continue
         seen.add(name)
         etf = e.get("ETF", name)
-        theme, market = classify_etf(etf if e.get("분석가능") else name)
         inten = _intensity_at(netbuy_df, etf, week)
-        newlisting = inten is not None and inten >= _NEWLISTING_INTENSITY
-        sector = sector_for(theme, market)
+        sector, basis = product_sector(etf if e.get("분석가능") else name, board)
         phase = stage.get(sector) if sector else None
 
-        if phase is None or theme in _STRATEGY_THEMES:
-            verdict, rank, ph = "지속", 1, "전략상품"
-            if newlisting:
-                why = f"{theme} 신규상장 — 하락장 방어 수요와 맞물린 초기 모멘텀. 확산기 진입까지 집행 유지."
-            elif falling:
-                why = f"{theme} 계열 방어·코어 상품. 하락·변동성 국면이라 방어 수요가 유지됩니다."
-            else:
-                why = f"{theme} 계열 코어 상품 — 꾸준한 집행 유지."
+        if phase is None:
+            verdict, rank, ph = "판정 대상 아님", 4, "—"
+            why = (f"섹터 상품이 아니라 국면으로 판정하지 않습니다 — {basis}." if sector is None else
+                   f"{sector} 섹터 국면이 아직 없습니다 — {basis}.")
         elif phase in ("태동기", "확산기"):
             verdict, rank, ph = "확대", 0, phase
-            why = f"{sector} {phase} — 관심이 오르는 테마라 마케팅 확대 적기."
+            why = f"{sector} {phase} — 관심이 오르는 섹터라 마케팅 확대 적기."
             if inten is not None and 0 < inten < _NEWLISTING_INTENSITY:
                 why += f" 순유입 강도 {inten:+.2f}% 동반."
         elif phase == "과열기":
@@ -360,8 +453,10 @@ def review_current_marketing(events: list, board: list, netbuy_df, week: str) ->
                 verdict, rank, ph = "축소", 3, phase
                 why = f"{sector} 쇠퇴기 + 자금 이탈 — 마케팅 축소 검토."
 
+        if sector and phase:
+            why += f" (섹터 배정: {basis})"
         out.append({"ETF": etf, "표기명": name, "판정": verdict, "rank": rank,
-                    "국면": ph, "개인강도": inten, "근거": why})
+                    "국면": ph, "섹터": sector, "개인강도": inten, "근거": why})
     out.sort(key=lambda x: x["rank"])
     return out
 
