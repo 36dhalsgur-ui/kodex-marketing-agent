@@ -68,7 +68,7 @@ st.set_page_config(
     page_title="KODEX ETF 마케팅 AI Agent",
     page_icon="📊",
     layout="wide",
-    initial_sidebar_state="expanded",
+    initial_sidebar_state="collapsed",   # 태블릿·모바일에서 본문을 가리지 않게 — 왼쪽 위 › 로 펼친다
 )
 
 # ── Streamlit 전역 단축키(C=캐시 삭제, R=재실행) 무력화
