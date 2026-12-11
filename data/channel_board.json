@@ -1,5 +1,5 @@
 {
-  "asof": "2026-12-10",
+  "asof": "2026-12-11",
   "brands": [
     {
       "브랜드": "KODEX",
@@ -35,15 +35,15 @@
           "슬롯수": 1
         },
         {
-          "제목": "상품안내 종목코드 : 379810 KODEX 미국나스닥100 ETF 장기 투자의 기본, 가장 먼저 담아야 할 연금·ISA 필수 상품 현재가 23",
+          "제목": "상품안내 종목코드 : 379810 KODEX 미국나스닥100 ETF 장기 투자의 기본, 가장 먼저 담아야 할 연금·ISA 필수 상품 현재가 22",
           "링크": "https://www.kodex.com/etf/product/view.do?id=2ETFE3",
-          "NEW": false,
+          "NEW": true,
           "링크유형": "상품",
           "노출": "메인 배너",
           "슬롯수": 2
         },
         {
-          "제목": "상품안내 종목코드 : 498400 KODEX 200타겟위클리커버드콜 ETF 코스피 주가흐름 기대와 월배당을 한번에 추구! 현재가 15,040원",
+          "제목": "상품안내 종목코드 : 498400 KODEX 200타겟위클리커버드콜 ETF 코스피 주가흐름 기대와 월배당을 한번에 추구! 현재가 14,555원",
           "링크": "https://www.kodex.com/etf/product/view.do?id=2ETFP4",
           "NEW": true,
           "링크유형": "상품",
@@ -115,7 +115,7 @@
         },
         {
           "제목": "세금은 아끼고 월배당은 기대하고, TIGER 200커버드콜액티브 ETF 매수인증 이벤트",
-          "링크": "https://investments.miraeasset.com/tigeretf/ko/customer/event/list.do",
+          "링크": "https://investments.miraeasset.com/tigeretf/ko/customer/event/view.do?detailsKey=199",
           "상태": "종료",
           "시작": "2026-11-10",
           "종료": "2026-12-09"
@@ -198,6 +198,13 @@
           "종료": ""
         },
         {
+          "제목": "[EVENT] [세미나] 한투스테이션 42회_2026년 시장이 남긴 힌트, 2027년 투자 방향은?",
+          "링크": "https://www.aceetf.co.kr/cs/notice/7603",
+          "상태": "",
+          "시작": "2026-12-11",
+          "종료": ""
+        },
+        {
           "제목": "[EVENT] ACE 미국AI TOP6 Plus 초성 퀴즈 이벤트 (12/~31)",
           "링크": "https://www.aceetf.co.kr/cs/notice/7544",
           "상태": "",
@@ -209,13 +216,6 @@
           "링크": "https://www.aceetf.co.kr/cs/notice/7442",
           "상태": "",
           "시작": "2026-11-20",
-          "종료": ""
-        },
-        {
-          "제목": "[EVENT] [세미나] 한투스테이션 40회_변동성의 시대, 다시 보는 자산배분의 기본",
-          "링크": "https://www.aceetf.co.kr/cs/notice/7242",
-          "상태": "",
-          "시작": "2026-10-28",
           "종료": ""
         }
       ],
@@ -403,9 +403,9 @@
       ],
       "배너": [
         {
-          "제목": "PLUS ETF 11월 분배금 지급 안내",
+          "제목": "PLUS ETF 12월 분배금 지급 안내",
           "링크": "https://www.plusetf.co.kr",
-          "NEW": false,
+          "NEW": true,
           "링크유형": "홈",
           "노출": "메인 배너",
           "슬롯수": 1
@@ -479,7 +479,7 @@
         {
           "제목": "HANARO 글로벌AI 반도체파운드리TOP3+ 선단 파운드리 TOP3 TSMC, 삼성전자, 인텔을 중심으로 글로벌 파운드리 생태계 전반에 투자하",
           "링크": "https://www.hanaroetf.com/fund/4BAB4B4138C14740",
-          "NEW": true,
+          "NEW": false,
           "링크유형": "상품",
           "노출": "메인 배너",
           "슬롯수": 1
