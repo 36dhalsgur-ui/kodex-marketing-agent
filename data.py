@@ -1881,40 +1881,12 @@ def kodex_etfs() -> list[str]:
     return sorted(n for n, _, issuer in ETF_UNIVERSE if issuer == "KODEX")
 
 
-INVERSE_LEV_PAT = re.compile(r"인버스|레버리지|2X|3X|곱버스")
-
-# ── 기초자산 정밀 매칭 — 전략 상품은 '전략'이 아니라 '기초자산'이 평행추세를 좌우한다.
-# '커버드콜' 같은 전략 테마는 키워드가 같아도 기초자산이 제각각이다 — 코스피 200·
-# 고배당주·테슬라·팔란티어·금이 한 풀에 있었다(실측 2026-08-08: KODEX 200커버드콜
-# 액티브의 대조군에 SOL 팔란티어커버드콜OTM채권혼합이 채택). 코스피가 빠지고
-# 팔란티어가 오르는 주에 둘은 반대로 움직이므로 대조군이 될 수 없다.
-# 구성종목(PDF)은 API가 없어 못 보지만, 공시 기초지수명이 그 상품이 무엇을 담는지의
-# 공식 선언이다. 지수명에서 산출사·전략 수식어를 걷어내면 기초자산이 남는다:
-#   '코스피 200 타겟 15% 위클리 커버드콜 지수'  → 코스피200
-#   'KEDI 팔란티어커버드콜OTM 채권혼합지수(NTR)' → 팔란티어
-# 자산 테마(반도체·조선 등)에는 적용하지 않는다 — 테마 자체가 기초자산이고,
-# 산출사가 달라도 같은 업종 종목을 담으므로 지수명 일치를 요구하면 대조군이 전멸한다.
-WRAPPER_THEMES = {"커버드콜", "배당", "채권", "시장대표", "빅테크", "금·원자재",
-                  "환율·통화", "연금·자산배분", "팩터·스타일"}
-_IDX_PCT_PAT = re.compile(r"\d+(?:\.\d+)?\s*%")
-_IDX_NOISE_PAT = re.compile(
-    r"KEDI|KRX-?Akros|Akros|FnGuide|iSelect|MKF|WISE|KAP|KTB|블룸버그|Bloomberg|"
-    r"커버드콜|콜매도|위클리|데일리|먼슬리|타겟|고정|분배|인컴|프리미엄|밸런스드|"
-    r"채권혼합|혼합|액티브|시장가격지수|지수|OTM|ATM|\((?:N?TR|PR)\)|[()]", re.I)
-
-
-def underlying_core(idx_name: str) -> str:
-    """공시 기초지수명 → 기초자산 코어. 빈 문자열이면 판별 불가."""
-    if not idx_name:
-        return ""
-    s = _IDX_PCT_PAT.sub(" ", str(idx_name))
-    s = _IDX_NOISE_PAT.sub(" ", s)
-    return re.sub(r"\s+", "", s).upper()
-
-
-def _bond_mixed(name: str, idx_name: str = "") -> bool:
-    """채권혼합형 여부 — 주식 노출이 절반 수준이라 유입 반응의 진폭이 다르다."""
-    return "채권혼합" in name or "혼합" in (idx_name or "")
+# ── 대조군 구조 일치 — 처치군과 같은 '종류'의 상품끼리만 비교한다 ─────────────
+# 예전엔 상품명 키워드(테마·'레버리지' 등)와 기초지수명에서 수식어를 걷어낸 '기초자산
+# 코어'로 판정했다. 키워드 테마가 틀리면 진짜 비교 대상이 후보에도 못 올랐고(KODEX
+# 필수소비재가 '신재생·수소'), 레버리지 처치군에 1배 상품이 붙었다(코스닥150레버리지 ←
+# 코스닥150 8개, 실측 2026-12-11). 이제 KRX 공식 분류(기초시장·기초자산·추적배수·복제방법)를
+# 쓴다. 상품명이 스스로 밝힌 구조(커버드콜·(H)·단일종목)만 이름에서 읽는다.
 
 
 def _fx_hedged(name: str) -> bool:
@@ -1937,6 +1909,10 @@ def _covered_call(name: str) -> bool:
 CORR_MIN = 0.95        # 자산 테마에서 대조군으로 인정할 최소 일별 수익률 상관
 CORR_GUARD = 0.90      # 전략 테마: 지수 일치라도 이 밑이면 공시와 실체가 다른 것
 CORR_MIN_OBS = 20      # 상관을 신뢰할 최소 공통 거래일 수
+# 상관은 방향만 보고 크기는 안 본다 — 미국 기술주·채권처럼 시장 전체가 같이 움직이는 곳에선
+# 성격이 다른 상품도 0.95를 넘는다. 일별 변동 폭(표준편차) 비율이 이 범위 밖이면 다른 상품이다.
+# 실측 2026-12-11로 막힌 짝 29건: 만기가 다른 국고채(1.4배), 10종목 집중 vs 나스닥100(0.76배) 등.
+VOL_BAND = (0.8, 1.25)
 _PRICES_PATH = Path(__file__).parent / "data" / "etf_prices.json"
 _price_cache: dict = {}
 
@@ -2014,90 +1990,97 @@ def holdings_overlap(a_name: str, b_name: str) -> float | None:
     return sum(min(w, ha[c]) for c, w in hb.items() if c in ha)
 
 
+def vol_ratio(a_name: str, b_name: str) -> float | None:
+    """b의 일별 수익률 표준편차 ÷ a의 것. 데이터가 부족하면 None."""
+    rets, tk = _price_returns(), _name_to_ticker()
+    ra, rb = rets.get(tk.get(a_name, "")), rets.get(tk.get(b_name, ""))
+    if ra is None or rb is None:
+        return None
+    m = ~(np.isnan(ra) | np.isnan(rb))
+    if int(m.sum()) < CORR_MIN_OBS:
+        return None
+    sa, sb = float(np.std(ra[m])), float(np.std(rb[m]))
+    return sb / sa if sa > 0 else None
+
+
 def similar_enough(treat_name: str, cand_name: str) -> tuple[bool, str]:
     """대조군 적합성 — 구성종목 겹침을 먼저 보고, 없으면 수익률 상관으로.
     반환 (적합 여부, 근거 문자열). 어느 쪽으로도 확인 불가면 부적합 —
-    검증 못 한 후보로 머릿수를 채우는 것보다 비워 두는 게 낫다."""
+    검증 못 한 후보로 머릿수를 채우는 것보다 비워 두는 게 낫다.
+
+    겹침 경로에도 상관 CORR_GUARD를 건다: KIS는 국내 보유 종목만 주고 그 비중을 100%로
+    환산해, 해외 종목이 대부분인 상품의 겹침이 부풀려진다(실측: ACE 아시아TOP50이
+    KODEX MSCI Korea와 74% 겹침, 상관 0.85). 상관 경로에는 변동 폭 비율을 건다."""
+    c, n = return_corr(treat_name, cand_name)
     ov = holdings_overlap(treat_name, cand_name)
     if ov is not None:
+        if c is not None and c < CORR_GUARD:
+            return False, f"겹침 {ov:.0f}%이나 상관 {c:+.2f}"
         return ov >= OVERLAP_MIN, f"겹침 {ov:.0f}%"
-    c, n = return_corr(treat_name, cand_name)
     if c is not None:
-        return c >= CORR_MIN, f"상관 {c:+.2f} ({n}일)"
+        if c < CORR_MIN:
+            return False, f"상관 {c:+.2f}"
+        vr = vol_ratio(treat_name, cand_name)
+        if vr is None or not (VOL_BAND[0] <= vr <= VOL_BAND[1]):
+            return False, f"상관 {c:+.2f}이나 변동 폭 {vr:.2f}배" if vr else "변동 폭 확인 불가"
+        return True, f"상관 {c:+.2f} · 변동 폭 {vr:.2f}배"
     return False, "확인 불가"
 
 
+def _control_structure(name: str, k: dict) -> tuple:
+    """같은 종류인지 — KRX 공식 기초시장·기초자산·추적배수 + 상품명이 밝힌 구조."""
+    return (k.get("기초시장분류"), k.get("기초자산분류"), k.get("추적배수"),
+            _covered_call(name), _fx_hedged(name), "단일종목" in name)
+
+
+def _is_active(k: dict) -> bool:
+    return "액티브" in (k.get("복제방법") or "")
+
+
+def _idx_key(idx_name: str) -> str:
+    return re.sub(r"\s+", "", idx_name or "").upper()
+
+
 def control_group(treat_name: str, universe: pd.DataFrame | None = None) -> list[str]:
-    """처치군과 '테마 + 기초시장'이 같은 비(非)KODEX 경쟁 ETF 자동 매핑.
+    """처치군과 같은 종류의 비(非)KODEX 경쟁 ETF — KRX 공식 분류 기준.
 
-    기초시장까지 일치시키는 이유: 테마만 맞추면 'KODEX 미국반도체'의 대조군에
-    'HANARO Fn K-반도체'(한국)가 붙는다. 두 시장은 환율·현지 실적에 다르게 반응해
-    DiD의 평행추세 가정이 깨지고, 마케팅과 무관한 차이가 효과로 오독된다.
+    1) 구조 일치: 기초시장분류·기초자산분류·추적배수(공식)와 커버드콜·환헤지·단일종목
+       (상품명이 밝힌 구조)이 같아야 한다. 레버리지 처치군에 1배 상품, 국내 금현물에
+       해외 금이 붙지 않는다.
+    2) 1순위 — 공식 기초지수명이 똑같은 패시브 ETF. 가장 엄격하고 보는 사람이 확인하기
+       쉬운 기준이다. 액티브는 벤치마크만 같고 운용은 다를 수 있어 여기서 뺀다(실측:
+       TIME 미국S&P500액티브 상관 0.84). 같은 지수라도 실제 움직임이 다르면(상관 <
+       CORR_GUARD) 뺀다.
+    3) 2순위 — 1순위가 없을 때만, 실제 구성종목 겹침 ≥ OVERLAP_MIN(해외는 수익률 상관 ≥
+       CORR_MIN + 변동 폭 VOL_BAND). similar_enough 참고.
 
-    그 위에 유사성 검증을 얹는다.
-      전략 테마 — 공시 기초지수의 기초자산이 같은 것만 (선언 기반)
-      자산 테마 — 실제 구성종목 비중 겹침 ≥ OVERLAP_MIN, 해외는 수익률 상관
-      전 테마 — 커버드콜·채권혼합·환헤지(H) 여부가 처치군과 같아야 한다
-    적합한 후보가 적으면 적은 대로 쓴다 — 엉뚱한 대조군으로 머릿수를
-    채우는 것보다 낫다."""
-    if universe is not None and len(universe):
-        row = universe[universe["종목명"] == treat_name]
-        if len(row):
-            theme = row.iloc[0]["테마"]
-            market = row.iloc[0].get("기초시장", "")
-            # '기타'는 동질 집단이 아니라 '분류 실패한 것들 모음'이다.
-            # 자동 매핑하면 로보틱스 ETF에 회사채·ESG·수소경제가 대조군으로 붙는다(실측).
-            # 틀린 대조군으로 그럴듯한 DiD를 내놓느니 비워두고 직접 지정하게 한다.
-            if theme == "기타":
-                return []
-            peers = universe[(universe["테마"] == theme)
-                             & (universe["기초시장"] == market)
-                             & (universe["운용사"] != "KODEX")]
-            t_idx = row.iloc[0].get("기초지수") or "" if "기초지수" in universe.columns else ""
-            if theme in WRAPPER_THEMES:
-                # 전략 테마 — 공시 기초지수의 기초자산이 같은 것만 (선언 기반).
-                # 단, 선언과 실체가 다를 수 있다 — 액티브 펀드는 벤치마크만 같고
-                # 실제 운용은 딴판일 수 있다(실측: TIME 미국S&P500액티브의 수익률
-                # 상관 +0.84). 상관이 계산되면 CORR_GUARD 밑은 거른다.
-                t_core = underlying_core(t_idx)
-                if t_core:
-                    keep = []
-                    for _, c in peers.iterrows():
-                        c_idx = c.get("기초지수") or ""
-                        if underlying_core(c_idx) != t_core:
-                            continue
-                        corr, _n = return_corr(treat_name, c["종목명"])
-                        if corr is not None and corr < CORR_GUARD:
-                            continue
-                        keep.append(c["종목명"])
-                    peers = peers[peers["종목명"].isin(keep)]
-            else:
-                # 자산 테마 — 테마 키워드는 풀이 너무 넓다. 같은 '반도체'라도
-                # 대형주 ETF와 장비 소부장 ETF는 다른 자산이다(실측: KODEX 반도체
-                # 대비 구성종목 겹침 10.7%). 실제 구성종목 겹침(해외는 수익률
-                # 상관)으로 유사성이 확인된 후보만 남긴다.
-                keep = [c for c in peers["종목명"]
-                        if similar_enough(treat_name, c)[0]]
-                peers = peers[peers["종목명"].isin(keep)]
-            # 구조가 다르면 기초자산이 같아도 자금 동학이 다르다 — 전 테마 공통
-            _flags = (_covered_call(treat_name), _bond_mixed(treat_name, t_idx),
-                      _fx_hedged(treat_name))
-            keep = [c["종목명"] for _, c in peers.iterrows()
-                    if (_covered_call(c["종목명"]),
-                        _bond_mixed(c["종목명"], c.get("기초지수") or ""),
-                        _fx_hedged(c["종목명"])) == _flags]
-            peers = peers[peers["종목명"].isin(keep)]
-            names = sorted(peers["종목명"].unique())
-            # 인버스·레버리지는 기초자산이 같아도 방향·배수가 달라 평행추세가 성립하지 않는다
-            # (예: '2차전지TOP10인버스'는 테마가 오를 때 내린다)
-            if not INVERSE_LEV_PAT.search(treat_name):
-                names = [n for n in names if not INVERSE_LEV_PAT.search(n)]
-            return names
+    공식 분류 파일에 없는 처치군은 비워 둔다 — 분류를 추측하지 않는다.
+    적합한 후보가 적으면 적은 대로 쓴다 — 엉뚱한 대조군으로 머릿수를 채우는 것보다 낫다."""
+    if universe is None or not len(universe):
+        theme = next((t for n, t, _ in ETF_UNIVERSE if n == treat_name), None)
+        return sorted(n for n, t, issuer in ETF_UNIVERSE if t == theme and issuer != "KODEX")
+    kt = krx_class(treat_name)
+    if not kt:
         return []
-    theme = next((t for n, t, _ in ETF_UNIVERSE if n == treat_name), None)
-    return sorted(
-        n for n, t, issuer in ETF_UNIVERSE if t == theme and issuer != "KODEX"
-    )
+    st = _control_structure(treat_name, kt)
+    pool = []
+    for c in universe.loc[(universe["운용사"] != "KODEX")
+                          & (universe["종목명"] != treat_name), "종목명"].unique():
+        kc = krx_class(c)
+        if kc and _control_structure(c, kc) == st:
+            pool.append((c, kc))
+    if not _is_active(kt):
+        same_idx = []
+        for c, kc in pool:
+            if _is_active(kc) or _idx_key(kc.get("기초지수명")) != _idx_key(kt.get("기초지수명")):
+                continue
+            corr, _n = return_corr(treat_name, c)
+            if corr is not None and corr < CORR_GUARD:
+                continue
+            same_idx.append(c)
+        if same_idx:
+            return sorted(same_idx)
+    return sorted(c for c, _ in pool if similar_enough(treat_name, c)[0])
 
 
 def event_study(df: pd.DataFrame, treat: str, controls: list[str], event_week: str,

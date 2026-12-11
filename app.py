@@ -1,7 +1,7 @@
 """KODEX 마케팅 AI Agent — 홈 + 채널 탭 구조.
 
 워크플로: 모니터링(시장 트렌드·채널) → 마케팅 효과 측정(DiD) → 주간 리포트.
-DiD는 KODEX 처치군 고정 · 동일테마 경쟁 ETF 평균 대조군 · 13주 베이스라인 ·
+DiD는 KODEX 처치군 고정 · KRX 공식 분류가 같은 경쟁 ETF 대조군 · 13주 베이스라인 ·
 Z-score→Sigmoid 0~100점 설계를 따른다.
 """
 
@@ -552,11 +552,12 @@ def _did_method_html() -> str:
         + _crit_label("대조군은 어떻게 고르나 — 두 단계")
         + f'<div style="display:flex;gap:10px;margin-bottom:11px;line-height:1.6;">'
           f'<span style="color:{FAINT};min-width:13px;">1</span>'
-          f'<div><b style="color:{INK};">후보 추리기 — 테마와 기초시장이 모두 같은 비KODEX ETF</b>'
-          f'<div style="color:{MUTED};">기초시장까지 맞추는 이유는, 테마만 맞추면 '
-          f'‘KODEX 미국반도체’의 대조군에 국내 반도체 ETF가 붙기 때문입니다. 두 시장은 '
-          f'환율·현지 실적에 다르게 반응해 마케팅과 무관한 차이가 효과로 오독됩니다. '
-          f'분류 실패 모음인 ‘기타’ 테마는 동질 집단이 아니라 대조군을 만들지 않습니다.'
+          f'<div><b style="color:{INK};">후보 추리기 — 같은 종류의 경쟁 ETF</b>'
+          f'<div style="color:{MUTED};">KRX 공식 분류의 <b style="color:{INK};">기초시장</b>(국내·해외)·'
+          f'<b style="color:{INK};">기초자산</b>(주식·채권 등)·<b style="color:{INK};">추적배수</b>'
+          f'(일반·레버리지·인버스)가 같고, 커버드콜·환헤지(H) 여부도 같은 비KODEX ETF만 후보로 둡니다. '
+          f'그중 <b style="color:{INK};">기초지수가 똑같은 패시브 ETF</b>가 있으면 그것만 쓰고, '
+          f'없으면 실제 구성종목이 {D.OVERLAP_MIN:.0f}% 이상 겹치는 ETF를 씁니다.'
           f'</div></div></div>'
         + f'<div style="display:flex;gap:10px;margin-bottom:11px;line-height:1.6;">'
           f'<span style="color:{FAINT};min-width:13px;">2</span>'
@@ -569,14 +570,13 @@ def _did_method_html() -> str:
           f'합산 대조군에 대해 재므로 검증 대상과 계산 대상이 같습니다.</div>'
           f'<div style="margin-top:6px;">{verdicts}</div></div></div>'
         + f'<div style="margin-top:12px;padding-top:10px;border-top:1px solid {LINE};'
-          f'color:{MUTED};line-height:1.6;">대조군은 <b style="color:{INK};">같은 테마·'
-          f'기초시장</b>의 경쟁 ETF 중에서 <b style="color:{INK};">실제 구성종목이 비슷한 '
-          f'것만</b> 남깁니다 — 이름 키워드가 아니라 공시 구성종목의 비중 겹침이 '
-          f'{D.OVERLAP_MIN:.0f}% 이상이어야 합니다. 같은 ‘반도체’라도 대형주 ETF와 장비 '
-          f'소부장 ETF는 겹침이 10%대라 대조군이 될 수 없습니다. 해외 자산은 구성종목이 '
-          f'공시 API에 없어 일별 수익률 상관 {D.CORR_MIN:.2f} 이상으로 대신하고, '
-          f'커버드콜 같은 전략 상품은 공시 기초지수의 기초자산 일치로 판정합니다. '
-          f'커버드콜·채권혼합·환헤지(H) 여부는 처치군과 같아야 합니다. 개수 제한은 '
+          f'color:{MUTED};line-height:1.6;">대조군은 상품명 키워드가 아니라 '
+          f'<b style="color:{INK};">KRX 공식 분류와 실제 구성종목</b>으로 고릅니다. 같은 ‘반도체’라도 '
+          f'대형주 ETF와 장비 소부장 ETF는 구성종목 겹침이 10%대라 대조군이 될 수 없습니다. '
+          f'해외 자산은 구성종목이 공시 API에 없어 일별 수익률 상관 {D.CORR_MIN:.2f} 이상으로 '
+          f'대신합니다. 구성종목이 겹치거나 수익률이 같이 움직이더라도, 실제 등락 폭까지 비슷한 '
+          f'상품만 씁니다. 액티브 ETF는 기초지수(벤치마크)가 같아도 운용이 다를 수 있어 '
+          f'구성종목이나 수익률로 확인된 경우에만 씁니다. 개수 제한은 '
           f'없습니다 — 적합한 후보가 적으면 적은 대로 쓰고, 합산은 순자산 가중평균이라 '
           f'소형 종목의 출렁임이 눌립니다.</div>'
         + f'<div style="margin-top:18px;">'
@@ -2275,7 +2275,7 @@ with tab_did:
             event_week = weeks_avail[-1]
 
         _uni = universe_frame(netbuy_df)
-        # 테마·기초시장이 같다는 건 '그럴듯한 이유'일 뿐 검증이 아니다.
+        # 같은 종류·같은 기초지수라는 건 '그럴듯한 이유'일 뿐 검증이 아니다.
         # 개입 이전 구간에서 실제로 나란히 움직였는지 확인하고 그 결과로 채택한다.
         _diag, auto_controls, _, _pt = did_verified(netbuy_df, _uni, treat, event_week)
         ctrl_options = (sorted(_uni[_uni["운용사"] != "KODEX"]["종목명"].unique()) if _uni is not None
@@ -2287,7 +2287,7 @@ with tab_did:
         )
         st.caption(f"처치군 **{treat}** · 이벤트 집행 **{event_week}**  (감지된 마케팅 집행 시점 기준)")
         if len(controls) == 1:
-            # 유사성 기준(겹침 70%)을 조이면 대조군이 1종만 남는 테마가 생긴다.
+            # 같은 기초지수의 패시브만 쓰면 대조군이 1종만 남는 상품이 생긴다(예: 200타겟위클리커버드콜).
             # 1종이면 그 경쟁사가 같은 주에 자기 이벤트를 걸 때 희석 없이 오염된다.
             st.caption(f"⚠ 대조군이 **{controls[0]}** 1종입니다 — 이 경쟁사가 같은 주에 자체 "
                        "이벤트를 집행하면 결과가 오염될 수 있습니다. ② 채널 모니터링에서 "
