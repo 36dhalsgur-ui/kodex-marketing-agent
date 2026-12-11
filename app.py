@@ -9,6 +9,7 @@ import datetime as dt
 import hashlib
 import importlib
 import json
+import os
 import re
 from pathlib import Path
 from urllib.parse import quote
@@ -755,9 +756,27 @@ def load_regulation_news():
     return D.fetch_regulation_news()
 
 
-@st.cache_data(ttl=86400)
-def load_laws():
-    return D.fetch_laws()
+@st.cache_data(ttl=86400, show_spinner=False)
+def _laws_cached(oc: str):
+    laws, ok, why = D.fetch_laws(oc or None)
+    if not ok:
+        # 실패는 캐시하지 않는다 — 예전엔 실패한 빈 결과가 하루 동안 남아, 키를 넣어도
+        # 다음 날까지 '불러오지 못했습니다'가 떴다. 예외는 st.cache_data가 저장하지 않는다.
+        raise RuntimeError(why or "알 수 없는 오류")
+    return laws
+
+
+def load_laws() -> tuple[list[dict], str]:
+    """(법령 목록, 실패 사유). LAW_OC는 Streamlit Secrets → 환경변수 순으로 찾는다."""
+    try:
+        oc = st.secrets.get("LAW_OC") or ""
+    except Exception:      # 로컬에 secrets.toml이 없을 때
+        oc = ""
+    oc = oc or os.environ.get("LAW_OC", "")
+    try:
+        return _laws_cached(oc), ""
+    except Exception as e:
+        return [], str(e)
 
 
 @st.cache_data
@@ -3220,7 +3239,7 @@ with tab_reg:
         f'보도자료는 <b>발표</b>를 보여주지만, 규제는 <b>시행일</b>부터 적용됩니다 — '
         f'시행 전후로 상품 메시지가 달라져야 하므로 시행일을 함께 봅니다.</div>',
         unsafe_allow_html=True)
-    laws, laws_live = load_laws()
+    laws, laws_why = load_laws()
     if laws:
         _today = dt.date.today().isoformat()
         rows = ""
@@ -3250,7 +3269,7 @@ with tab_reg:
         st.caption("국가법령정보센터 OpenAPI · 현행 법령 기준 (1일 캐시) · "
                    "LAW_OC 환경변수에 본인 OC를 넣으면 공개 테스트 계정 대신 사용됩니다.")
     else:
-        st.info("법령 정보를 불러오지 못했습니다 — 국가법령정보센터 응답을 확인해주세요.")
+        st.info(f"법령 정보를 불러오지 못했습니다. 사유: {laws_why or '알 수 없음'}")
 
     st.write("")
     st.caption(

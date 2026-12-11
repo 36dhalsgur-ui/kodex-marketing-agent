@@ -1212,61 +1212,71 @@ LAW_TARGETS = [
 ]
 
 
-def _law_query(name: str, kind: str, oc: str) -> dict | None:
-    """법령명으로 현행 법령 1건 조회 — 공포일자·시행일자·제개정구분."""
+def _law_query(name: str, kind: str, oc: str) -> tuple[dict | None, str]:
+    """법령명으로 현행 법령 1건 조회 — 공포일자·시행일자·제개정구분. 반환: (결과, 실패 사유)."""
     target = "admrul" if kind == "행정규칙" else "law"
     try:
         r = requests.get(LAW_API, params={
             "OC": oc, "target": target, "type": "XML", "query": name, "display": "5",
         }, headers={"User-Agent": "Mozilla/5.0"}, timeout=10)
+    except requests.RequestException:
+        return None, "응답 없음(접속 차단 또는 지연)"
+    try:
         root = ET.fromstring(r.content)
-        if root.findtext("resultCode") not in (None, "00"):
-            return None
-        node = root.find("law") if target == "law" else root.find("admrul")
-        if node is None:
-            return None
+    except ET.ParseError:
+        return None, f"응답 형식 오류(HTTP {r.status_code})"
+    # 인증 실패는 resultCode 없이 <result>사용자 정보 검증에 실패하였습니다</result>로 온다
+    # (실측 2026-12-11: 공개 테스트 계정 'test'가 거부됨 — 본인 OC 필요)
+    if "검증에 실패" in (root.findtext("result") or ""):
+        return None, "API 인증 실패(LAW_OC 확인 필요)"
+    if root.findtext("resultCode") not in (None, "00"):
+        return None, f"조회 실패({(root.findtext('resultMsg') or '').strip()})"
+    node = root.find("law") if target == "law" else root.find("admrul")
+    if node is None:
+        return None, f"검색 결과 없음({name})"
 
-        def g(*tags):
-            for t in tags:
-                v = node.findtext(t)
-                if v and v.strip():
-                    return v.strip()
-            return ""
+    def g(*tags):
+        for t in tags:
+            v = node.findtext(t)
+            if v and v.strip():
+                return v.strip()
+        return ""
 
-        def fmt(d):
-            return f"{d[:4]}-{d[4:6]}-{d[6:8]}" if d and len(d) == 8 and d.isdigit() else d
+    def fmt(d):
+        return f"{d[:4]}-{d[4:6]}-{d[6:8]}" if d and len(d) == 8 and d.isdigit() else d
 
-        return {
-            "법령명": g("법령명한글", "행정규칙명"),
-            "약칭": g("법령약칭명"),
-            "구분": g("법령구분명", "행정규칙종류") or kind,
-            "제개정": g("제개정구분명"),
-            "공포일": fmt(g("공포일자", "발령일자")),
-            "시행일": fmt(g("시행일자")),
-            "소관": g("소관부처명"),
-            "현행": g("현행연혁코드") or "현행",
-            "링크": "https://www.law.go.kr" + g("법령상세링크", "행정규칙상세링크"),
-        }
-    except Exception:
-        return None
+    return {
+        "법령명": g("법령명한글", "행정규칙명"),
+        "약칭": g("법령약칭명"),
+        "구분": g("법령구분명", "행정규칙종류") or kind,
+        "제개정": g("제개정구분명"),
+        "공포일": fmt(g("공포일자", "발령일자")),
+        "시행일": fmt(g("시행일자")),
+        "소관": g("소관부처명"),
+        "현행": g("현행연혁코드") or "현행",
+        "링크": "https://www.law.go.kr" + g("법령상세링크", "행정규칙상세링크"),
+    }, ""
 
 
-def fetch_laws() -> tuple[list[dict], bool]:
-    """ETF 마케팅 근거 법령의 현행 상태. 반환: (목록, 실데이터 여부).
+def fetch_laws(oc: str | None = None) -> tuple[list[dict], bool, str]:
+    """ETF 마케팅 근거 법령의 현행 상태. 반환: (목록, 실데이터 여부, 실패 사유).
 
     보도자료는 '발표'를 보여주지만 실제 규제는 **시행일**부터 적용된다.
-    시행 전후로 상품 메시지가 달라져야 하므로 시행일을 함께 본다."""
-    oc = os.environ.get("LAW_OC") or "test"
-    out = []
+    시행 전후로 상품 메시지가 달라져야 하므로 시행일을 함께 본다.
+    oc가 없으면 환경변수 LAW_OC, 그것도 없으면 공개 테스트 계정 — 테스트 계정은 지금 거부된다."""
+    oc = oc or os.environ.get("LAW_OC") or "test"
+    out, why = [], []
     with ThreadPoolExecutor(max_workers=4) as ex:
         futs = {ex.submit(_law_query, n, k, oc): (n, k) for n, k in LAW_TARGETS}
         for fut in futs:
-            r = fut.result()
+            r, reason = fut.result()
             if r and r.get("법령명"):
                 out.append(r)
+            elif reason and reason not in why:
+                why.append(reason)
     # 시행일 임박·최신 개정 순
     out.sort(key=lambda x: x.get("시행일") or "", reverse=True)
-    return out, bool(out)
+    return out, bool(out), " · ".join(why)
 
 
 def fetch_regulation_news(query: str = "ETF 규제 자본시장법 개정", limit: int = 10) -> list[dict]:
