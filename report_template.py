@@ -360,7 +360,7 @@ def render_report(ctx: dict) -> str:
         em_html += (f'<p class="note">확산기 섹터 중 KODEX 상품 순자산이 {_hurdle:,.0f}억을 '
                     f'넘는 곳이 없습니다.</p>')
     em_html += (f'<p class="note">후보는 ① 국면이 확산기이고 ② KODEX 상품 순자산이 {_hurdle:,.0f}억 '
-                f'이상인 섹터다. 거래대금은 최근 20거래일 평균이며, 몇 건을 집행할지는 예산에 맞춰 정한다.'
+                f'이상인 섹터다. 거래대금은 최근 20거래일 평균이다.'
                 + (f' 제외 — {_esc(_drop)}.' if _drop else "") + '</p>')
 
     # 05-B 신규 출시 후보 — 태동·확산 섹터에서 '경쟁사엔 있고 KODEX엔 없는' 세부 테마
