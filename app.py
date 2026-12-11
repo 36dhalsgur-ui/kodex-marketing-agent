@@ -2975,8 +2975,8 @@ with tab_report:
             ps = sorted(d.get("상품") or [], key=lambda x: -(x.get("순자산억") or 0))
             if len(ps) <= 1:
                 return f'{ps[0]["종목명"] if ps else d["대표"]} {d["시장규모억"]:,.0f}억'
-            return (f'경쟁 {len(ps)}종 합계 {d["시장규모억"]:,.0f}억('
-                    + " · ".join(f'{x["종목명"]} {x["순자산억"]:,.0f}억' for x in ps) + ')')
+            # 상품별 금액까지 쓰면 길다 — 가장 큰 상품 이름만 남겨 어떤 테마인지 알아보게 한다
+            return f'{ps[0]["종목명"]} 등 경쟁 {len(ps)}종 합계 {d["시장규모억"]:,.0f}억'
         _out = []
         for d in niche_watch:       # 규모는 되는데 돈이 안 들어오는 곳 — 흐름이 돌면 바로 후보가 된다
             _out.append(f'<b>관찰</b> {d["섹터"]} — {_grp(d)}. 규모 기준은 넘지만 최근 '
