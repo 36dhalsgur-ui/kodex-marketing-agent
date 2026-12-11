@@ -1293,10 +1293,15 @@ def fetch_datalab(client_id: str | None = None, client_secret: str | None = None
 
 # ══════════════════════════════════════════════
 # DiD 재설계 — KODEX 처치군 고정 · 경쟁 ETF 평균 대조군
-# 베이스라인 8주 평균 + 라플라스 스무딩 + Z-score → Sigmoid 0~100점
+# 베이스라인 13주 평균 + 라플라스 스무딩 + Z-score → Sigmoid 0~100점
 # ══════════════════════════════════════════════
 LAPLACE_ALPHA = 10.0   # 억원 — 소형 ETF 변화율 폭발 방지
-BASELINE_WEEKS = 8
+# 기준선(평소 수준) — 집행 전 13주(한 분기) 평균. 2026-12-11 8주에서 바꿨다.
+# 실측(KODEX 72개 × 각 주를 가상 집행 주로 둔 비교): 이벤트가 없는 주를 '이례적으로
+# 강함'(z≥1.65, 이론상 5%)으로 판정한 비율이 1주 이벤트 8.6%→6.2%, 4주 이벤트
+# 15.4%→10.2%로 줄었다. 점수 상관 0.92~0.95, 측정 가능 건수는 같았다(집행 전 데이터가
+# 13주보다 짧으면 있는 만큼 쓴다). 국면 판정의 13주와도 기간이 맞는다.
+BASELINE_WEEKS = 13
 ZSCORE_WINDOW = 15     # 권장 15주 (데이터 부족 시 가용 주차 사용)
 # 점수를 낼 최소 표본. 4주로 잰 표준편차는 오차가 40%대라 z가 사실상 난수가 된다 —
 # 실측 2026-08-08: 참조 6주면 KODEX 반도체 점수가 90점, 8주 이상이면 62~68점으로
@@ -2060,13 +2065,13 @@ def event_study(df: pd.DataFrame, treat: str, controls: list[str], event_week: s
                 pre: int = BASELINE_WEEKS, weights: dict[str, float] | None = None) -> pd.DataFrame:
     """집행 전 pre주를 '고정' 기준선으로 삼은 주차별 DiD (사건연구).
 
-    did_series의 롤링 기준선과 다르다. 롤링은 각 주가 자기 직전 8주를 기준으로 삼아
+    did_series의 롤링 기준선과 다르다. 롤링은 각 주가 자기 직전 13주를 기준으로 삼아
       ① 이벤트 전 구간이 0 근처로 모이지 않아 평행추세를 눈으로 확인할 수 없고
       ② 집행 후로 갈수록 기준선에 집행 기간이 섞여 효과가 스스로 희석된다
         (실측 2026-08-08 미국S&P500 7월 2주: 롤링 +2.12%p vs 고정 +1.71%p).
     고정 기준선이면 모든 주가 같은 '평소'와 비교되므로, 이벤트 전 막대가 0 근처인지로
     평행추세가 그림으로 검증되고 집행 후 막대는 효과의 시간 경로가 된다.
-    ※ 집행 주 값은 두 방식이 같다 — 그 주의 '직전 8주'가 곧 '집행 전 8주'다.
+    ※ 집행 주 값은 두 방식이 같다 — 그 주의 '직전 13주'가 곧 '집행 전 13주'다.
 
     반환: 주차 · 상대주차(집행=0) · DiD · 구간('전'/'후'). 표시 구간은 -pre부터.
     """
@@ -2107,7 +2112,7 @@ def event_study(df: pd.DataFrame, treat: str, controls: list[str], event_week: s
 def did_latest(df: pd.DataFrame, treat: str, controls: list[str], event_week: str,
                end_week: str | None = None, weights: dict[str, float] | None = None,
                week_order: list[str] | None = None) -> dict:
-    """집행 기간 전체의 평균 DiD와 점수. 기준선은 집행 전 8주 고정.
+    """집행 기간 전체의 평균 DiD와 점수. 기준선은 집행 전 13주 고정.
 
     한 주 값으로는 판정할 수 없다. 같은 이벤트가 주차마다 0점에서 100점까지
     오간다(실측 미국S&P500 10주: 61·25·93·0·2·100·60·89·68·29). 첫 주를 고르든
@@ -2273,7 +2278,7 @@ def select_controls(diag: pd.DataFrame, max_n: int | None = None) -> list[str]:
 
 def did_series(df: pd.DataFrame, treat: str, controls: list[str],
                weights: dict[str, float] | None = None) -> pd.DataFrame:
-    """주차별 DiD 시계열: Δ처치(8주 베이스라인 대비) − Δ대조군 평균."""
+    """주차별 DiD 시계열: Δ처치(13주 베이스라인 대비) − Δ대조군 평균."""
     d = _smoothed_intensity(df)
     weeks = list(dict.fromkeys(d["주차"]))
 

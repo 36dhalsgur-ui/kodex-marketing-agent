@@ -1,7 +1,7 @@
 """KODEX 마케팅 AI Agent — 홈 + 채널 탭 구조.
 
 워크플로: 모니터링(시장 트렌드·채널) → 마케팅 효과 측정(DiD) → 주간 리포트.
-DiD는 KODEX 처치군 고정 · 동일테마 경쟁 ETF 평균 대조군 · 8주 베이스라인 ·
+DiD는 KODEX 처치군 고정 · 동일테마 경쟁 ETF 평균 대조군 · 13주 베이스라인 ·
 Z-score→Sigmoid 0~100점 설계를 따른다.
 """
 
@@ -504,10 +504,11 @@ def _did_method_html() -> str:
               "들어왔나’로 바꿉니다.<br>"
               "투자자별 순매수(개인·외국인·기관)는 ‘누가 샀나’를 보는 다른 지표라 "
               "차트 툴팁에 함께 싣습니다." % (INK, INK)),
-        _step(2, "Δ처치 — 집행 주가 직전 8주 평균보다 얼마나 높았나",
+        _step(2, f"Δ처치 — 집행 주가 직전 {D.BASELINE_WEEKS}주 평균보다 얼마나 높았나",
               f"Δ처치 = 집행 주 강도 − 직전 {D.BASELINE_WEEKS}주 평균",
-              f"직전 {D.BASELINE_WEEKS}주 평균을 그 상품의 <b style=\"color:{INK};\">평소 수준</b>으로 삼습니다. 한 주 순유입은 기관 설정 한 건에도 크게 튀어, 평균으로 눌러야 "
-              "기준이 안정됩니다."),
+              f"직전 {D.BASELINE_WEEKS}주(한 분기) 평균을 그 상품의 <b style=\"color:{INK};\">평소 수준(기준선)</b>으로 삼습니다. "
+              "주간 순유입은 기관의 대규모 설정·환매 한 건으로도 크게 변동하므로, 여러 주의 평균을 기준으로 삼아 "
+              "일시적 변동의 영향을 줄입니다."),
         _step(3, "Δ대조군 — 같은 주에 남들은 얼마나 늘었나",
               "Δ대조군 = 대조군 각각의 Δ를 순자산 가중 평균",
               "단순 평균을 쓰면 96억 ETF와 1,782억 ETF가 같은 무게가 되어 "
@@ -2414,7 +2415,7 @@ with tab_did:
             st.markdown(
                 f'<div style="font-size:0.9rem;font-weight:800;color:{INK};margin-bottom:8px;">'
                 f'DiD 진단 <span style="font-size:0.72rem;color:{FAINT};font-weight:600;">'
-                f'8주 베이스라인 대비</span></div>', unsafe_allow_html=True)
+                f'{D.BASELINE_WEEKS}주 베이스라인 대비</span></div>', unsafe_allow_html=True)
             # 베이스라인이 없으면 STEP 카드를 아예 그리지 않는다. 예전에는 같은 '측정 불가'가
             # 라벨·값·사유·문단·캡션·STEP1·STEP2로 일곱 번 반복됐다.
             no_baseline = sc.get("did") is None and sc.get("delta_treat") is None and sc.get("fallback")
@@ -2525,7 +2526,7 @@ with tab_did:
                         verdict, vcolor = "평소보다 부진", "#9DB2D9"
                         vsay = ("평소보다 오히려 낮습니다 — 집행 주의 순유입이 평소만 못했습니다. "
                                 "마케팅 방향성을 점검할 필요가 있습니다.")
-                    # '평소'가 STEP 카드(직전 8주 평균)와 겹쳐 헷갈렸다. 여기서 재는 것은
+                    # '평소'가 STEP 카드(직전 13주 평균)와 겹쳐 헷갈렸다. 여기서 재는 것은
                     # 수준이 아니라 'DiD가 평소 얼마나 출렁이는가'라 이름을 변동폭으로 나눈다.
                     # 평소 평균은 거의 항상 0 근처라 정보가 없어 뺐다.
                     _mtag = (f'{measure_week} · 집행 {sc["n_run"]}주차 · '
@@ -2753,7 +2754,7 @@ with tab_report:
     # 이벤트 기간 안의 가장 최근 주를 잰다 — 6월에 시작한 이벤트를 6월 값으로
     # 보고하면 10주 전 숫자를 이번 주 결과처럼 읽게 된다(실측: 미국나스닥100이
     # 집행 첫 주 28점 / 최신 주 71점으로 결론이 뒤집힌다).
-    # 기준선은 집행 전 8주로 고정하므로 어느 주를 재든 같은 '평소'와 비교된다.
+    # 기준선은 집행 전 13주로 고정하므로 어느 주를 재든 같은 '평소'와 비교된다.
     # 집행 시점 값과 시계열은 ③에서 본다.
     # 대조군 가중치 — 위 flow_top 계산의 _w(DataFrame)와 이름이 겹치지 않게 한다
     _wts = (_uni_r.drop_duplicates("종목명").set_index("종목명")["순자산"].to_dict()

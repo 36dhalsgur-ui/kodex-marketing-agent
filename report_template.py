@@ -323,7 +323,7 @@ def render_report(ctx: dict) -> str:
             '<th class="num">Δ처치</th><th class="num">Δ대조군</th>'
             '<th class="num">DiD</th><th class="num">점수</th><th>판정</th>'
             '</tr></thead><tbody>' + _tr + '</tbody></table>'
-            '<p class="rz" style="margin-top:8px;">Δ는 집행 전 8주 평균 대비 유입강도 '
+            '<p class="rz" style="margin-top:8px;">Δ는 집행 전 13주 평균 대비 유입강도 '
             '변화(%p)다. <b>DiD = Δ처치 − Δ대조군</b>이며, 양수면 같은 기간 경쟁 ETF보다 '
             '자금이 더 들어왔다는 뜻이다. 점수는 그 값이 해당 ETF의 평소보다 높은지 낮은지를 '
             '0~100으로 옮긴 값으로, 50점이 보통이고 73점보다 높아야 이벤트 효과가 있었다고 '
