@@ -1883,6 +1883,7 @@ def launch_niche_review(board: list[dict], flows: dict, holdings: dict, rosters:
                 "최근접KODEX": near_txt,
                 "계열상품": aff_hit["종목명"] if aff_hit else "",
                 "계열순자산억": (aff_hit.get("순자산억") or 0) if aff_hit else 0,
+                "계열유사": _how if aff_hit else "",     # '구성 겹침 최대 76%' / '수익률 상관 0.97'
             })
     rank = {"출시 검토": 0, "관찰": 1, "계열 보유": 2, "보류": 3}
     out.sort(key=lambda x: (rank[x["판정"]], -x["유입억"] if x["판정"] == "출시 검토" else -x["시장규모억"]))

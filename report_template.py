@@ -397,19 +397,13 @@ def render_report(ctx: dict) -> str:
             + f'</div><div class="prop-verify"><span class="pv-label">담당자 검증 필요</span>{chips}</div></div>')
     if not _go:
         gap_html += '<p class="note">이번 주는 출시 기준을 넘는 세부 테마가 없다.</p>'
-    gap_html += (
-        '<p class="note">태동·확산 섹터의 경쟁 상품 중 KODEX 어느 상품과도 구성종목이 70% 이상 '
-        '겹치지 않는 것을 세부 테마로 묶고, 시장 규모 1,000억 이상 + 최근 13주 순유입 플러스인 '
-        '곳만 올린다.'
-        + (" 관찰(규모는 되나 자금 유입 없음) — " + _esc(" · ".join(
-            f'{w["가칭"].replace("KODEX ", "")}({w["섹터"]}) {w["시장규모억"]:,.0f}억'
-            for w in _watch)) + "." if _watch else "")
-        + (" 계열 보유(삼성액티브자산운용 KoAct가 같은 테마 운용 — 겹침 70% 이상이면 제외) — "
-           + _esc(" · ".join(f'{a["가칭"].replace("KODEX ", "")}({a["섹터"]}) {a["시장규모억"]:,.0f}억 ↔ '
-                             f'{a["계열상품"]} {a["계열순자산억"]:,.0f}억' for a in _aff)) + "."
-           if _aff else "")
-        + (f' 보류 {ctx.get("n_niche_hold", 0)}건(시장 규모 작음).' if ctx.get("n_niche_hold") else "")
-        + '</p>')
+    # 리포트는 간단히 — 기준 한 줄과 제외 건수. 상품명·금액은 앱 화면에 있다.
+    _ex = [f"{k} {n}건" for k, n in (("자금 유입 없음", len(_watch)),
+                                      ("계열사(KoAct) 운용 중", len(_aff)),
+                                      ("시장 규모 1,000억 미만", ctx.get("n_niche_hold") or 0)) if n]
+    gap_html += ('<p class="note"><b>기준</b> 시장 규모(경쟁 상품 순자산 합) 1,000억 이상이고 '
+                 '최근 13주 순유입이 플러스'
+                 + (f'<br><b>제외</b> {" · ".join(_ex)}' if _ex else "") + '</p>')
 
     return f"""<!doctype html><html lang="ko"><head><meta charset="utf-8">
 <title>KODEX 주간 마케팅 리포트 — {_esc(ctx['week'])}</title>

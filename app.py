@@ -2965,28 +2965,32 @@ with tab_report:
             st.markdown(
                 f'<div class="card"><div style="font-size:0.82rem;color:{MUTED};line-height:1.6;">'
                 + (f'태동·확산 {_n_tsec}개 섹터에서 KODEX에 없는 세부 테마 {len(niche_all)}건을 '
-                   f'찾았지만 출시 기준을 넘는 곳은 없습니다.'
-                   + ("<br>계열사 KoAct가 이미 같은 테마를 운용 중이라 제외 — "
-                      + " · ".join(f'<b>{d["가칭"].replace("KODEX ", "")}</b>({d["섹터"]} '
-                                   f'{d["시장규모억"]:,.0f}억 ↔ {d["계열상품"]} {d["계열순자산억"]:,.0f}억)'
-                                   for d in niche_aff)
-                      if niche_aff else "") if niche_all else
+                   f'찾았지만 출시 기준을 넘는 곳은 없습니다.' if niche_all else
                    (f'태동·확산 {_n_tsec}개 섹터의 경쟁 상품은 모두 KODEX에 비슷한 상품이 있습니다.'
                     if _n_tsec else '이번 주 태동·확산 국면 섹터가 없습니다.'))
                 + '</div></div>', unsafe_allow_html=True)
-        # 관찰은 이름까지 남긴다 — 규모는 되는데 돈이 안 들어오는 곳이라, 흐름이 돌면 바로 후보가 된다
+        # 후보에서 빠진 곳 — 화면은 자세히(실제 상품명·금액·사유), 리포트는 건수만.
+        # 가칭(예: K바이오액티브)은 실제 상품(TIME K바이오액티브)과 헷갈려 쓰지 않는다.
+        def _grp(d):
+            ps = sorted(d.get("상품") or [], key=lambda x: -(x.get("순자산억") or 0))
+            if len(ps) <= 1:
+                return f'{ps[0]["종목명"] if ps else d["대표"]} {d["시장규모억"]:,.0f}억'
+            return (f'경쟁 {len(ps)}종 합계 {d["시장규모억"]:,.0f}억('
+                    + " · ".join(f'{x["종목명"]} {x["순자산억"]:,.0f}억' for x in ps) + ')')
+        _out = []
+        for d in niche_watch:       # 규모는 되는데 돈이 안 들어오는 곳 — 흐름이 돌면 바로 후보가 된다
+            _out.append(f'<b>관찰</b> {d["섹터"]} — {_grp(d)}. 규모 기준은 넘지만 최근 '
+                        f'{D.NICHE_FLOW_WEEKS}주 순유입이 {d["유입억"]:+,.0f}억이라 자금이 들어오지 않습니다.')
+        for d in niche_aff:
+            _out.append(f'<b>계열사 운용 중</b> {d["섹터"]} — {_grp(d)}. 계열사 삼성액티브자산운용이 '
+                        f'같은 테마를 운용 중이라 뺐습니다 — {d["계열상품"]} {d["계열순자산억"]:,.0f}억'
+                        + (f', {d["계열유사"]}' if d.get("계열유사") else "") + '.')
+        if niche_hold:
+            _out.append(f'<b>보류 {len(niche_hold)}건</b> 시장 규모가 {D.GAP_MARKET_VIABLE:,.0f}억 미만입니다.')
+        _out.append('추종 지수 존재 여부와 구성종목은 담당자 검증이 필요합니다.')
         st.markdown(
             f'<div style="font-size:0.72rem;color:{FAINT};margin-top:6px;line-height:1.7;">'
-            + ("관찰 — " + " · ".join(f'{d["가칭"].replace("KODEX ", "")}({d["섹터"]}) '
-                                     f'{d["시장규모억"]:,.0f}억 · {D.NICHE_FLOW_WEEKS}주 {d["유입억"]:+,.0f}억'
-                                     for d in niche_watch) + "<br>" if niche_watch else "")
-            + ("계열 보유 — " + " · ".join(
-                f'{d["가칭"].replace("KODEX ", "")}({d["섹터"]}) {d["시장규모억"]:,.0f}억 ↔ '
-                f'{d["계열상품"]} {d["계열순자산억"]:,.0f}억' for d in niche_aff) + "<br>"
-               if niche_aff and niche_go else "")
-            + (f'보류 {len(niche_hold)}건 — 시장 규모가 작음<br>' if niche_hold else "")
-            + '추종 지수 존재 여부와 구성종목은 담당자 검증이 필요합니다</div>',
-            unsafe_allow_html=True)
+            + "<br>".join(_out) + '</div>', unsafe_allow_html=True)
         with st.expander("출시 판정 기준"):
             st.markdown(
                 criteria_list(
