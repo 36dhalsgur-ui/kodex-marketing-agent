@@ -2494,7 +2494,7 @@ def did_score(series: pd.DataFrame, week: str) -> dict:
         "fallback": None,
     }
     if result["did"] is None:
-        result["fallback"] = "대조군 없음 — Δ처치(시장효과 미제거)만 제공"
+        result["fallback"] = "대조군 없음 — Δ처치군(시장효과 미제거)만 제공"
         return result
     if len(hist) >= ZSCORE_MIN_HIST and hist.std() > 1e-9:
         z = (result["did"] - hist.mean()) / hist.std()

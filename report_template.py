@@ -322,11 +322,11 @@ def render_report(ctx: dict) -> str:
             f'없거나(상장과 이벤트가 같은 주) 구성종목이 충분히 비슷한 경쟁 ETF가 없으면 '
             f'측정하지 않는다.</p>'
             '<table class="mini"><thead><tr><th>ETF</th><th class="num">집행</th>'
-            '<th class="num">Δ처치</th><th class="num">Δ대조군</th>'
+            '<th class="num">Δ처치군</th><th class="num">Δ대조군</th>'
             '<th class="num">DiD</th><th class="num">점수</th><th>판정</th>'
             '</tr></thead><tbody>' + _tr + '</tbody></table>'
             '<p class="rz" style="margin-top:8px;">Δ는 집행 전 13주 평균 대비 유입강도 '
-            '변화(%p)다. <b>DiD = Δ처치 − Δ대조군</b>이며, 양수면 같은 기간 경쟁 ETF보다 '
+            '변화(%p)다. <b>DiD = Δ처치군 − Δ대조군</b>이며, 양수면 같은 기간 경쟁 ETF보다 '
             '자금이 더 들어왔다는 뜻이다. 점수는 그 값이 해당 ETF의 평소보다 높은지 낮은지를 '
             '0~100으로 옮긴 값으로, 50점이 보통이고 73점보다 높아야 이벤트 효과가 있었다고 '
             '볼 만하다.</p>')
