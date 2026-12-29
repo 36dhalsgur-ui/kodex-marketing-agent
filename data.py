@@ -2436,6 +2436,20 @@ def pretrend_check(series: pd.DataFrame, week: str) -> dict:
 MIN_BASELINE_ACTIVE = 4   # 개입 이전에 실제 거래가 있었던 최소 주 수
 
 
+def pre_history_weeks(df: pd.DataFrame, treat: str, week: str) -> int:
+    """이벤트 주 이전에 처치 ETF의 자금 흐름이 실제로 있었던 주 수.
+
+    did_score의 베이스라인 가드와 같은 셈이다. ③ 탭이 이 값을 미리 봐서, 상장 직후라
+    측정할 수 없는 이벤트를 '분석 가능'으로 띄우고 빈 대조군 칸을 보여 주지 않게 한다
+    (실측 2026-12-29: 12/22 상장 KODEX 코스닥150커버드콜액티브 — 이력 0주, 대조군 0개)."""
+    s = did_series(df, treat, [])
+    row = s[s["주차"] == week]
+    if row.empty:
+        return 0
+    prior = s[s.index < row.index[0]]["처치강도"]
+    return int((prior.fillna(0) != 0).sum())
+
+
 def did_score(series: pd.DataFrame, week: str) -> dict:
     """해당 주차 DiD를 Z-score 표준화 후 Sigmoid로 0~100점 변환."""
     row = series[series["주차"] == week]

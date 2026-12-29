@@ -2235,16 +2235,32 @@ with tab_did:
     # 같은 ETF를 여러 채널에 집행하면 채널 수만큼 잡히지만, 순매수 시계열은 하나뿐이라
     # DiD는 상품당 한 번이면 된다.
     campaigns = [e for e in _campaigns_dedup if e["유형"] == D.EVENT]
-    usable = [e for e in campaigns if e["분석가능"]]
+    # 순매수 데이터에 있어도 이벤트 전 이력이 4주 미만이면(상장 직후) DiD를 낼 수 없다.
+    # 미리 걸러 '분석 가능'으로 띄우지 않고, 02의 빈 대조군 칸도 보여 주지 않는다.
+    _wk_all = [w for w in dict.fromkeys(netbuy_df["주차"]) if isinstance(w, str)]
+    _pre_need = D.MIN_BASELINE_ACTIVE
+    for e in campaigns:
+        if e["분석가능"] and _wk_all:
+            _w = e["주차"] if e["주차"] in _wk_all else _wk_all[-1]
+            e["_pre"] = D.pre_history_weeks(netbuy_df, e["ETF"], _w)
+            _l = netbuy_df.loc[netbuy_df["종목명"] == e["ETF"], "첫주차"].dropna()
+            e["_listed"] = _l.iloc[0] if len(_l) else None
+    usable = [e for e in campaigns if e["분석가능"] and e.get("_pre", 0) >= _pre_need]
+    short = [e for e in campaigns if e["분석가능"] and e.get("_pre", 0) < _pre_need]
 
     CH_ICON = {"홈페이지": "#6B4FBB", "유튜브": "#C2333F", "블로그": "#1E7A55",
                "이벤트 보드": BRAND}
 
     def ev_row(e: dict) -> str:
         dot = CH_ICON.get(e["채널"], "#98A2B3")
-        right = ('<span style="font-size:0.68rem;font-weight:700;color:#1E7A55;">분석 가능</span>'
-                 if e["분석가능"] else
-                 f'<span style="font-size:0.68rem;color:{GRAY};">순매수 미연동</span>')
+        if not e["분석가능"]:
+            right = f'<span style="font-size:0.68rem;color:{GRAY};">순매수 미연동</span>'
+        elif e.get("_pre", 0) < _pre_need:
+            _tag = "상장 직후 · " if e.get("_listed") else ""
+            right = (f'<span style="font-size:0.68rem;color:{GRAY};">측정 불가 · {_tag}'
+                     f'이력 {e.get("_pre", 0)}주(필요 {_pre_need}주)</span>')
+        else:
+            right = '<span style="font-size:0.68rem;font-weight:700;color:#1E7A55;">분석 가능</span>'
         name_color = INK
         return (
             f'<a class="kw-link" href="{e["링크"]}" target="_blank"><div class="kw-row" style="align-items:center;">'
@@ -2271,7 +2287,11 @@ with tab_did:
     # 진행 중 KODEX 이벤트가 없으면 측정하지 않는다. 예전에는 KODEX 200을 임의로
     # 처치군으로 잡아 '수동 지정' DiD를 그렸는데, 캡처하면 실제 분석처럼 읽혀 뺐다.
     if not usable:
-        if campaigns:
+        if short:
+            st.info(f"진행 중인 이벤트의 대상 ETF가 상장 직후라 이벤트 전 자금 흐름 이력이 "
+                    f"{_pre_need}주보다 짧아 측정할 수 없습니다 — 이력이 {_pre_need}주 쌓이면 "
+                    "자동으로 측정을 시작합니다.")
+        elif campaigns:
             st.info("진행 중인 이벤트의 대상 ETF가 순매수 데이터에 아직 없어 측정할 수 없습니다 — "
                     "다음 주간 수집에 반영되면 자동으로 측정을 시작합니다.")
     else:
