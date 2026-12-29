@@ -38,6 +38,7 @@ import pandas as pd
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "data" / "signal_board.json"
+HIST = ROOT / "data" / "signal_board_history.json"   # 주차별 보관
 BENCH = "KRX 300"               # KRX 300 — 국내 섹터 기본 벤치마크(지수명)
 BENCH_US = "379800"             # KODEX 미국S&P500 — 해외 섹터 벤치마크(원화표시)
 BENCH_LABEL = {"KRX300": "KRX 300", "US": "KODEX 미국S&P500"}
@@ -111,6 +112,62 @@ def quad(ratio: float, mom: float) -> str:
     if ratio >= 0 and mom < 0:
         return "과열기"
     return "쇠퇴기"
+
+
+def price_metrics(w: "pd.Series", bw: "pd.Series") -> dict:
+    """주간 가격·벤치마크 시계열 → 상대강도 국면 지표. 시계열 끝 주가 판정 주다.
+
+    과거 주차 재계산(board_history.py)도 이 함수를 쓴다 — 두 경로의 판정이
+    갈라지지 않게 공식은 여기 한 곳에만 둔다. w는 최근 53주(52주 백분위 기준)."""
+    row: dict = {}
+    px = w
+    if len(w) >= 2:
+        row["주간수익률"] = round(float((w.iloc[-1] / w.iloc[-2] - 1) * 100), 2)
+    rs = (w / bw).dropna()
+    if len(rs) < 27:
+        row.update({"단계": "관망", "비고": f"이력 {len(rs)}주 — 26주 미달"})
+        return row
+
+    def _rrg(lag: int = 0) -> tuple[float, float]:
+        sub = rs.iloc[: len(rs) - lag] if lag else rs
+        r = (sub.iloc[-1] / sub.rolling(RS_LONG).mean().iloc[-1] - 1) * 100
+        m = (sub.rolling(RS_SHORT).mean().iloc[-1] / sub.rolling(RS_MID).mean().iloc[-1] - 1) * 100
+        return float(r), float(m)
+    ratio, mom = _rrg()
+    path = [quad(*_rrg(lag)) for lag in (8, 4, 0)]
+    # 전주 국면은 직전 산출 파일이 아니라 같은 공식으로 지난주를 다시 계산한다.
+    # 파일을 쓰면 같은 주를 다시 돌렸을 때 '같은 주의 이전 실행'이 전주가 되고
+    # (실측 2026-12-11: 목→목 실행분이 전주로 남아 AI·전력 쇠퇴→과열 전환을 놓쳤다),
+    # 공식을 바꾼 첫 주에는 공식 차이가 국면 변화처럼 잡힌다.
+    if len(rs) >= RS_LONG + 2:
+        row["전주단계"] = quad(*_rrg(1))
+    row.update({
+        "단계": quad(ratio, mom),
+        "RS수준": round(ratio, 1), "RS모멘텀": round(mom, 1),
+        "초과수익4주": round(float((w.iloc[-1] / w.iloc[-5] - 1) * 100 - (bw.iloc[-1] / bw.iloc[-5] - 1) * 100), 1),
+        "가격백분위52주": round(float(px.rank(pct=True).iloc[-1]) * 100),
+        "궤적": "→".join(path),
+    })
+    return row
+
+
+def flow_sums(daily: dict, week_end: date) -> tuple[dict, dict]:
+    """일별 투자자 매매 {YYYYMMDD: KIS 행} → (week_end까지 13주 합, 그 주 합) 억원."""
+    week_start = week_end - timedelta(days=4)
+    lo = (week_end - timedelta(weeks=FLOW_WEEKS)).strftime("%Y%m%d")
+    hi = week_end.strftime("%Y%m%d")
+    w_lo = week_start.strftime("%Y%m%d")
+    tot = {k: 0.0 for k in INVESTOR_FIELDS}
+    wk1 = {k: 0.0 for k in INVESTOR_FIELDS}
+    for dd, d in daily.items():
+        if len(dd) != 8 or dd <= lo or dd > hi:
+            continue
+        for name, fld in INVESTOR_FIELDS.items():
+            v = to_eok(d.get(fld))
+            tot[name] += v
+            if w_lo <= dd <= hi:
+                wk1[name] += v
+    return tot, wk1
 
 
 def main():
@@ -220,18 +277,7 @@ def main():
         if not daily:
             _flow_cache[tk] = None
             return None
-        lo = (week_end - timedelta(weeks=FLOW_WEEKS)).strftime("%Y%m%d")
-        w_lo, w_hi = week_start.strftime("%Y%m%d"), week_end.strftime("%Y%m%d")
-        tot = {k: 0.0 for k in INVESTOR_FIELDS}
-        wk1 = {k: 0.0 for k in INVESTOR_FIELDS}
-        for dd, d in daily.items():
-            if len(dd) != 8 or dd <= lo:
-                continue
-            for name, fld in INVESTOR_FIELDS.items():
-                v = to_eok(d.get(fld))
-                tot[name] += v
-                if w_lo <= dd <= w_hi:
-                    wk1[name] += v
+        tot, wk1 = flow_sums(daily, week_end)
         _flow_cache[tk] = (tot, wk1)
         return _flow_cache[tk]
 
@@ -252,33 +298,8 @@ def main():
                "가격기준": {"종류": cfg["price"][0], "코드": cfg["price"][1]}}
         # ── 가격 → 상대강도 국면
         try:
-            px = w = price_of(cfg)
-            if len(w) >= 2:
-                row["주간수익률"] = round(float((w.iloc[-1] / w.iloc[-2] - 1) * 100), 2)
-            rs = (w / bw).dropna()
-            if len(rs) < 27:
-                row.update({"단계": "관망", "비고": f"이력 {len(rs)}주 — 26주 미달"})
-            else:
-                def _rrg(lag: int = 0) -> tuple[float, float]:
-                    sub = rs.iloc[: len(rs) - lag] if lag else rs
-                    r = (sub.iloc[-1] / sub.rolling(RS_LONG).mean().iloc[-1] - 1) * 100
-                    m = (sub.rolling(RS_SHORT).mean().iloc[-1] / sub.rolling(RS_MID).mean().iloc[-1] - 1) * 100
-                    return float(r), float(m)
-                ratio, mom = _rrg()
-                path = [quad(*_rrg(lag)) for lag in (8, 4, 0)]
-                # 전주 국면은 직전 산출 파일이 아니라 같은 공식으로 지난주를 다시 계산한다.
-                # 파일을 쓰면 같은 주를 다시 돌렸을 때 '같은 주의 이전 실행'이 전주가 되고
-                # (실측 2026-12-11: 목→목 실행분이 전주로 남아 AI·전력 쇠퇴→과열 전환을 놓쳤다),
-                # 공식을 바꾼 첫 주에는 공식 차이가 국면 변화처럼 잡힌다.
-                if len(rs) >= RS_LONG + 2:
-                    row["전주단계"] = quad(*_rrg(1))
-                row.update({
-                    "단계": quad(ratio, mom),
-                    "RS수준": round(ratio, 1), "RS모멘텀": round(mom, 1),
-                    "초과수익4주": round(float((w.iloc[-1] / w.iloc[-5] - 1) * 100 - (bw.iloc[-1] / bw.iloc[-5] - 1) * 100), 1),
-                    "가격백분위52주": round(float(px.rank(pct=True).iloc[-1]) * 100),
-                    "궤적": "→".join(path),
-                })
+            w = price_of(cfg)
+            row.update(price_metrics(w, bw))
         except Exception as e:
             px_failed.append(name)
             keep = prev_px.get(name)
@@ -361,14 +382,24 @@ def main():
 
     OUT.parent.mkdir(exist_ok=True)
     bench_wk_ret = round(float((bench_w.iloc[-1] / bench_w.iloc[-2] - 1) * 100), 2)
-    OUT.write_text(json.dumps(
-        {"asof": TODAY.isoformat(), "benchmark": "KRX 300",
-         "benchmark_해외": "KODEX 미국S&P500",
-         "주간구간": f"{week_start.isoformat()} ~ {week_end.isoformat()}",
-         "벤치주간수익률": bench_wk_ret,
-         "벤치주간수익률_해외": round(float((bench_us_w.iloc[-1] / bench_us_w.iloc[-2] - 1) * 100), 2),
-         "지표버전": "상대강도 국면 26/13/4주 · 수급 13주 부호(2×2)", "board": board},
-        ensure_ascii=False, indent=2))
+    result = {"asof": TODAY.isoformat(), "benchmark": "KRX 300",
+              "benchmark_해외": "KODEX 미국S&P500",
+              "주간구간": f"{week_start.isoformat()} ~ {week_end.isoformat()}",
+              "벤치주간수익률": bench_wk_ret,
+              "벤치주간수익률_해외": round(float((bench_us_w.iloc[-1] / bench_us_w.iloc[-2] - 1) * 100), 2),
+              "지표버전": "상대강도 국면 26/13/4주 · 수급 13주 부호(2×2)", "board": board}
+    OUT.write_text(json.dumps(result, ensure_ascii=False, indent=2))
+
+    # 주차별 보관 — 앱에서 분석 주차를 과거로 고르면 그 주의 보드를 띄운다.
+    # 최신 파일만 덮어쓰면 지난주 판정이 사라진다(과거분은 board_history.py로 백필).
+    try:
+        sys.path.insert(0, str(ROOT))
+        import data as _D
+        hist = json.loads(HIST.read_text()) if HIST.exists() else {"weeks": {}}
+        hist.setdefault("weeks", {})[_D.week_label_of(week_end.isoformat())] = result
+        HIST.write_text(json.dumps(hist, ensure_ascii=False, indent=1))
+    except Exception as e:
+        print(f"  [경고] 주차별 보관 실패 ({type(e).__name__})")
     n = sum(1 for r in board if r.get("단계") != "쇠퇴기")
     print(f"[완료] {OUT} — {len(board)}개 (비쇠퇴 {n}개)")
 

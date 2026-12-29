@@ -102,6 +102,55 @@ def load_etf_flows() -> dict | None:
     return None
 
 
+# ── 과거 주차 보기 — 분석 주차를 과거로 고르면 모든 탭이 그 주 기준으로 계산한다 ──
+def week_friday(label: str, latest: str) -> dt.date | None:
+    """주차 라벨('12월 3주') → 그 주 금요일. latest(ISO) 이전 80주 안에서 찾는다."""
+    try:
+        d = dt.date.fromisoformat(latest[:10])
+    except Exception:
+        return None
+    fri = d - dt.timedelta(days=(d.weekday() - 4) % 7)
+    for _ in range(80):
+        if week_label_of(fri.isoformat()) == label:
+            return fri
+        fri -= dt.timedelta(weeks=1)
+    return None
+
+
+def flows_upto(flows: dict, label: str) -> dict:
+    """etf_flows를 그 주까지로 자른다 — 그 뒤에 상장한 종목은 빼고, 순자산은 그 주 값.
+
+    주별 순자산(주간[].순자산억)이 없는 옛 산출물은 종목 단위 최신 순자산을 그대로 둔다.
+    거래대금20일억은 최신 값만 저장돼 있어 그대로 남는다."""
+    weeks = flows.get("weeks", [])
+    if label not in weeks:
+        return flows
+    keep = set(weeks[: weeks.index(label) + 1])
+    out = {**flows, "weeks": [w for w in weeks if w in keep]}
+    for key in ("etfs", "계열etfs"):
+        rows = []
+        for e in flows.get(key, []):
+            fw = e.get("첫주차")
+            if fw and fw not in keep:          # 그 주에는 아직 상장 전
+                continue
+            wk = [w for w in e.get("주간", []) if w.get("주차") in keep]
+            if e.get("주간") and not wk and not fw:
+                continue
+            aum = next((w["순자산억"] for w in reversed(wk) if w.get("순자산억")), None)
+            rows.append({**e, "주간": wk, "순자산억": aum if aum is not None else e.get("순자산억"),
+                         "신규상장": not wk})
+        out[key] = rows
+    return out
+
+
+def _gnews_window(q: str, end: dt.date | None, days: int) -> str:
+    """구글 뉴스 검색어에 기간을 붙인다 — 과거 주차면 그 주까지 days일, 아니면 그대로."""
+    if end is None:
+        return q
+    q = re.sub(r"\s*when:\d+d", "", q)
+    return f"{q} after:{(end - dt.timedelta(days=days)).isoformat()} before:{(end + dt.timedelta(days=1)).isoformat()}"
+
+
 # ── ETF 분류 (테마·기초시장·브랜드) — 배치와 리포트가 공유하는 단일 기준 ──────
 ETF_BRANDS = ["KODEX", "TIGER", "RISE", "ACE", "SOL", "PLUS", "TIME", "KIWOOM", "HANARO", "1Q"]
 # 옛 브랜드명 → 현재 브랜드. 과거 스냅샷·캐시에 옛 이름으로 남은 상품을 같은 브랜드로 센다.
@@ -978,9 +1027,9 @@ PARTNER_NEWS_NAME = {
 PARTNER_NEWS_STATUS: dict[str, str] = {}
 
 
-def _fetch_partner_news_one(company: str, n: int = 3) -> list[dict]:
+def _fetch_partner_news_one(company: str, n: int = 3, end: dt.date | None = None) -> list[dict]:
     """회사 하나의 최근 30일 ETF 기사 — 제목에 회사명과 ETF가 함께 있는 것만."""
-    url = (f"https://news.google.com/rss/search?q={quote(company + ' ETF when:30d')}"
+    url = (f"https://news.google.com/rss/search?q={quote(_gnews_window(company + ' ETF when:30d', end, 30))}"
            f"&hl=ko&gl=KR&ceid=KR:ko")
     root = None
     for attempt in range(3):     # 몰아서 부르면 429·HTML 페이지가 온다
@@ -1011,13 +1060,13 @@ def _fetch_partner_news_one(company: str, n: int = 3) -> list[dict]:
     return out[:n]
 
 
-def fetch_partner_news(n_per_company: int = 3) -> dict[str, list[dict]]:
+def fetch_partner_news(n_per_company: int = 3, end: dt.date | None = None) -> dict[str, list[dict]]:
     """판매채널(증권·은행) 회사별 ETF 기사. 은행은 이벤트 페이지를 읽을 수 없어(보안·
     자바스크립트) 은행의 ETF 이벤트·서비스 개편은 보도자료로 잡는 게 유일한 경로다."""
     out: dict[str, list[dict]] = {}
     PARTNER_NEWS_STATUS.clear()
     with ThreadPoolExecutor(max_workers=2) as ex:
-        futures = {ex.submit(_fetch_partner_news_one, c["회사"], n_per_company): c["회사"]
+        futures = {ex.submit(_fetch_partner_news_one, c["회사"], n_per_company, end): c["회사"]
                    for c in PARTNER_CHANNELS}
         for fut, co in futures.items():
             try:
@@ -1279,11 +1328,12 @@ def fetch_laws(oc: str | None = None) -> tuple[list[dict], bool, str]:
     return out, bool(out), " · ".join(why)
 
 
-def fetch_regulation_news(query: str = "ETF 규제 자본시장법 개정", limit: int = 10) -> list[dict]:
+def fetch_regulation_news(query: str = "ETF 규제 자본시장법 개정", limit: int = 10,
+                          end: dt.date | None = None) -> list[dict]:
     """규제 관련 뉴스 (구글 뉴스 RSS) — 보도자료가 놓친 건을 보완."""
     try:
         r = requests.get(
-            f"https://news.google.com/rss/search?q={quote(query)}&hl=ko&gl=KR&ceid=KR:ko",
+            f"https://news.google.com/rss/search?q={quote(_gnews_window(query, end, 60))}&hl=ko&gl=KR&ceid=KR:ko",
             headers={"User-Agent": "Mozilla/5.0"}, timeout=8)
         root = ET.fromstring(r.content)
         out = []
@@ -1356,7 +1406,8 @@ def _datalab_batch(cid, csec, start, end, groups) -> dict[str, dict]:
             for res in r.json()["results"]}
 
 
-def fetch_datalab(client_id: str | None = None, client_secret: str | None = None) -> tuple[pd.DataFrame, bool]:
+def fetch_datalab(client_id: str | None = None, client_secret: str | None = None,
+                  asof: dt.date | None = None) -> tuple[pd.DataFrame, bool]:
     """네이버 데이터랩 주간 검색량 (모니터링 브랜드 전체). 반환: (데이터, 실데이터 여부).
 
     데이터랩은 요청당 키워드 그룹 5개 제한 + 요청마다 최대값=100으로 따로 정규화되므로,
@@ -1366,7 +1417,7 @@ def fetch_datalab(client_id: str | None = None, client_secret: str | None = None
     if not (cid and csec):
         return _demo_datalab(), False
     try:
-        today = dt.date.today()
+        today = asof or dt.date.today()      # 과거 주차 보기면 그 주 기준
         end = today - dt.timedelta(days=today.weekday() + 1)  # 지난 일요일 — 미완결 주 왜곡 방지
         start = end - dt.timedelta(weeks=12)
         others = [b for b in DATALAB_GROUPS if b != _DATALAB_ANCHOR]
@@ -2626,31 +2677,39 @@ def _parse_price(s: str) -> float:
     return float(str(s).replace(",", ""))
 
 
-def _fetch_weekly_one(label: str, kind: str, code: str) -> dict:
+def _naver_series(kind: str, code: str, upto: str | None = None, pages: int = 4) -> list[tuple[str, float]]:
+    """네이버 시세 [(YYYY-MM-DD, 종가)] 최신순. upto(ISO)를 주면 그날까지를 그 이전으로
+    페이지를 넘겨 가며 모은다 — 과거 주차 보기에서 그 주의 지수·환율을 낸다."""
     headers = {"User-Agent": "Mozilla/5.0"}
-    if kind == "domestic":
-        rows = requests.get(
-            f"https://m.stock.naver.com/api/index/{code}/price?pageSize=7&page=1",
-            headers=headers, timeout=4,
-        ).json()
-        closes = [_parse_price(r["closePrice"]) for r in rows]
-    elif kind == "world":
-        rows = requests.get(
-            f"https://api.stock.naver.com/index/{code}/price?pageSize=7&page=1",
-            headers=headers, timeout=4,
-        ).json()
-        closes = [_parse_price(r["closePrice"]) for r in rows]
-    else:  # fx
-        # pageSize는 10 이상이어야 한다 — 7로 보내면 'too_small' 오류 JSON이 오고
-        # result가 없어 KeyError로 폴백값이 떴다(실측 2026-10: 화면 1,522.40 · 실제 1,326.50).
-        d = requests.get(
-            "https://m.stock.naver.com/front-api/marketIndex/prices"
-            f"?category=exchange&reutersCode={code}&page=1&pageSize=10",
-            headers=headers, timeout=4,
-        ).json()
-        if "result" not in d:
-            raise ValueError(f"환율 응답 오류: {d.get('detailCode') or d.get('message', '')[:80]}")
-        closes = [_parse_price(r["closePrice"]) for r in d["result"]]
+    out: list[tuple[str, float]] = []
+    size = 60 if upto else 10
+    for page in range(1, (pages if upto else 1) + 1):
+        if kind == "domestic":
+            rows = requests.get(f"https://m.stock.naver.com/api/index/{code}/price?pageSize={size}&page={page}",
+                                headers=headers, timeout=5).json()
+        elif kind == "world":
+            rows = requests.get(f"https://api.stock.naver.com/index/{code}/price?pageSize={size}&page={page}",
+                                headers=headers, timeout=5).json()
+        else:  # fx
+            # pageSize는 10 이상이어야 한다 — 7로 보내면 'too_small' 오류 JSON이 오고
+            # result가 없어 KeyError로 폴백값이 떴다(실측 2026-10: 화면 1,522.40 · 실제 1,326.50).
+            d = requests.get("https://m.stock.naver.com/front-api/marketIndex/prices"
+                             f"?category=exchange&reutersCode={code}&page={page}&pageSize={size}",
+                             headers=headers, timeout=5).json()
+            if "result" not in d:
+                raise ValueError(f"환율 응답 오류: {d.get('detailCode') or d.get('message', '')[:80]}")
+            rows = d["result"]
+        if not rows:
+            break
+        out += [(str(r.get("localTradedAt", ""))[:10], _parse_price(r["closePrice"])) for r in rows]
+        if not upto or out[-1][0] <= (dt.date.fromisoformat(upto) - dt.timedelta(days=14)).isoformat():
+            break
+    out.sort(reverse=True)
+    return [x for x in out if not upto or x[0] <= upto]
+
+
+def _fetch_weekly_one(label: str, kind: str, code: str, upto: str | None = None) -> dict:
+    closes = [v for _, v in _naver_series(kind, code, upto)]
     if len(closes) < 6:
         raise ValueError("이력 부족")
     # 같은 응답(7일치 종가)에서 일간·주간을 함께 계산 — 추가 호출이 없다
@@ -2666,10 +2725,7 @@ def fetch_index_week(code: str, start: str, end: str) -> float | None:
     fetch_weekly_market의 주간은 '오늘부터 5거래일'이라 리포트 주와 어긋난다.
     섹터 보드와 같은 금→금 구간이 되도록 날짜로 고른다. code = KOSPI | KOSDAQ.
     """
-    rows = requests.get(
-        f"https://m.stock.naver.com/api/index/{code}/price?pageSize=40&page=1",
-        headers={"User-Agent": "Mozilla/5.0"}, timeout=5).json()
-    px = sorted((r["localTradedAt"], _parse_price(r["closePrice"])) for r in rows)
+    px = sorted(_naver_series("domestic", code, end))
     last = [v for d, v in px if d <= end]
     prev = [v for d, v in px if d < start]
     if not last or not prev:
@@ -2677,12 +2733,12 @@ def fetch_index_week(code: str, start: str, end: str) -> float | None:
     return round((last[-1] / prev[-1] - 1) * 100, 2)
 
 
-def fetch_weekly_market() -> list[dict]:
-    """주요 지수·환율의 전일 대비·주간 등락률. 실패 항목은 폴백."""
+def fetch_weekly_market(upto: str | None = None) -> list[dict]:
+    """주요 지수·환율의 전일 대비·주간 등락률. 실패 항목은 폴백. upto = 과거 주차 기준일."""
     fallback = {f["name"]: f for f in WEEKLY_FALLBACK}
     results: dict[str, dict] = {}
     with ThreadPoolExecutor(max_workers=len(WEEKLY_SOURCES)) as ex:
-        futures = {ex.submit(_fetch_weekly_one, *src): src[0] for src in WEEKLY_SOURCES}
+        futures = {ex.submit(_fetch_weekly_one, *src, upto): src[0] for src in WEEKLY_SOURCES}
         for fut, label in futures.items():
             try:
                 results[label] = fut.result()
@@ -2719,14 +2775,15 @@ _DEMO_SEARCH_DELTA = {
 }
 
 
-def fetch_theme_search(client_id: str | None = None, client_secret: str | None = None) -> tuple[dict, bool]:
+def fetch_theme_search(client_id: str | None = None, client_secret: str | None = None,
+                       asof: dt.date | None = None) -> tuple[dict, bool]:
     """테마 키워드별 주간 검색량 증감률(%). 반환: ({키워드: 증감}, 실데이터 여부)."""
     cid = client_id or os.environ.get("NAVER_CLIENT_ID")
     csec = client_secret or os.environ.get("NAVER_CLIENT_SECRET")
     if not (cid and csec):
         return dict(_DEMO_SEARCH_DELTA), False
     try:
-        today = dt.date.today()
+        today = asof or dt.date.today()      # 과거 주차 보기면 그 주 기준
         # 부분 주 오염 방지: 진행 중인 주를 제외하고 지난 일요일까지만 조회
         end = today - dt.timedelta(days=today.weekday() + 1)
         start = end - dt.timedelta(weeks=8)
@@ -2936,11 +2993,11 @@ _ISSUER_NEWS_QUERY = {
 }
 
 
-def _fetch_issuer_news_one(issuer: str, n: int = 3) -> list[dict]:
+def _fetch_issuer_news_one(issuer: str, n: int = 3, end: dt.date | None = None) -> list[dict]:
     """브랜드 하나의 최신 기사 — 구글 뉴스 RSS. 키 불필요."""
     q = _ISSUER_NEWS_QUERY.get(issuer, f"{issuer} ETF")
     r = requests.get(
-        f"https://news.google.com/rss/search?q={quote(q)}&hl=ko&gl=KR&ceid=KR:ko",
+        f"https://news.google.com/rss/search?q={quote(_gnews_window(q, end, 30))}&hl=ko&gl=KR&ceid=KR:ko",
         headers={"User-Agent": "Mozilla/5.0"}, timeout=8,
     )
     r.raise_for_status()
@@ -2964,7 +3021,7 @@ def _fetch_issuer_news_one(issuer: str, n: int = 3) -> list[dict]:
 ISSUER_NEWS_STATUS: dict[str, str] = {}
 
 
-def fetch_issuer_news(n_per_issuer: int = 3) -> dict[str, list[dict]]:
+def fetch_issuer_news(n_per_issuer: int = 3, end: dt.date | None = None) -> dict[str, list[dict]]:
     """모니터링 브랜드의 최신 뉴스를 병렬 수집.
 
     예전에는 제목이 data.py에 하드코딩돼 있어(예시 문구) 시간이 지나도 바뀌지
@@ -2973,7 +3030,7 @@ def fetch_issuer_news(n_per_issuer: int = 3) -> dict[str, list[dict]]:
     out: dict[str, list[dict]] = {}
     ISSUER_NEWS_STATUS.clear()
     with ThreadPoolExecutor(max_workers=3) as ex:
-        futures = {ex.submit(_fetch_issuer_news_one, b, n_per_issuer): b for b in ISSUERS}
+        futures = {ex.submit(_fetch_issuer_news_one, b, n_per_issuer, end): b for b in ISSUERS}
         for fut, brand in futures.items():
             try:
                 out[brand] = fut.result()
@@ -2983,13 +3040,13 @@ def fetch_issuer_news(n_per_issuer: int = 3) -> dict[str, list[dict]]:
     return out
 
 
-def fetch_news_mentions(query: str = "ETF", max_kw: int = 12):
+def fetch_news_mentions(query: str = "ETF", max_kw: int = 12, end: dt.date | None = None):
     """구글 뉴스 RSS 헤드라인에서 키워드 언급량 집계.
     반환: (키워드 목록 [{키워드, 언급량, url}], 최근 기사 [{title, link}], 실데이터 여부)"""
     import re as _re
     try:
         r = requests.get(
-            f"https://news.google.com/rss/search?q={quote(query)}&hl=ko&gl=KR&ceid=KR:ko",
+            f"https://news.google.com/rss/search?q={quote(_gnews_window(query, end, 7))}&hl=ko&gl=KR&ceid=KR:ko",
             headers={"User-Agent": "Mozilla/5.0"}, timeout=8,
         )
         root = ET.fromstring(r.content)

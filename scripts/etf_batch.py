@@ -169,6 +169,9 @@ def main():
                     "순유입억": round((sh - prev_sh) * nav / 1e8),
                     "좌수증감": int(sh - prev_sh),
                     "NAV": round(nav, 2),
+                    # 그 주 순자산 — 과거 주차 보기(분석 주차)에서 '그때 규모'로 쓴다.
+                    # 종목 단위 순자산억은 최신 값 하나뿐이라 지난주들도 지금 규모로 보였다.
+                    "순자산억": (round(a / 1e8) if (a := _num(r.get(AUM_FIELD))) else None),
                 })
             prev_sh = sh
         last = series.get(weeks_sorted[-1]) or series[max(series)]

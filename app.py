@@ -641,13 +641,13 @@ def base_layout(fig: go.Figure, height: int = 380) -> go.Figure:
 # 데이터 로드
 # ──────────────────────────────────────────────
 @st.cache_data(ttl=1800)
-def load_weekly_market():
-    """시장 지수·환율 — 30분 캐시.
+def load_weekly_market(upto: str | None = None):
+    """시장 지수·환율 — 30분 캐시. upto = 과거 주차 기준일(그 주 금요일).
 
     조회 실패분(stale)이 섞이면 호출부에서 캐시를 비운다. 실패 결과가 30분 동안
     남으면, 원인을 고쳐 배포해도 화면은 계속 대체값을 보여준다(실측 2026-10-24 환율).
     """
-    return D.fetch_weekly_market()
+    return D.fetch_weekly_market(upto)
 
 
 def _mtime(name: str) -> float:
@@ -671,15 +671,18 @@ def load_index_week(start: str, end: str) -> dict:
 
 
 @st.cache_data
-def load_launch_niches(*mtimes: float):
-    """④-C 신규 ETF 출시 후보 — 배치 산출 4종(자금·국면·구성종목·시세)이 바뀌면 다시 계산."""
+def load_launch_niches(week: str, past: bool, *mtimes: float):
+    """④-C 신규 ETF 출시 후보 — 배치 산출 4종(자금·국면·구성종목·시세)이 바뀌면 다시 계산.
+    과거 주차면 그 주의 국면 보드와 그 주까지의 자금 흐름으로 계산한다."""
     root = Path(__file__).parent / "data"
     try:
-        board = json.loads((root / "signal_board.json").read_text()).get("board", [])
+        board = (week_signal(week, past) or {}).get("board", [])
         rosters = json.loads((root / "sector_universe.json").read_text()).get("sectors", [])
     except Exception:
         return [], {}
     flows = D.load_etf_flows() or {}
+    if past:
+        flows = D.flows_upto(flows, week)
     return D.launch_niche_review(board, flows, D._holdings(), rosters, D._price_returns())
 
 
@@ -696,6 +699,37 @@ def load_netbuy(mtime: float):
         if len(df):
             return D.add_intensity(df), True
     return D.add_intensity(D.demo_netbuy_data()), False
+
+
+@st.cache_data
+def load_netbuy_upto(mtime: float, week: str):
+    """과거 주차 보기 — 그 주까지의 자금 흐름. 순자산도 그 주 값으로 바꾼다."""
+    flows = D.flows_upto(D.load_etf_flows() or {}, week)
+    return D.add_intensity(D.real_netbuy_frame(flows))
+
+
+def _hist_json(name: str) -> dict:
+    return _load_json(name, _mtime(name))
+
+
+def week_signal(week: str, past: bool) -> dict:
+    """섹터 시그널 보드 — 과거 주차면 주차별 보관본(현재 공식으로 재계산한 것)."""
+    if past:
+        h = _hist_json("signal_board_history.json").get("weeks", {}).get(week)
+        if h:
+            return h
+    return _hist_json("signal_board.json")
+
+
+def week_channel(week: str, past: bool) -> dict:
+    """채널 보드 — 과거 주차면 그 주 배치가 실제로 수집한 보관본."""
+    if past:
+        hw = _hist_json("channel_board_history.json").get("weeks", {})
+        if week in hw:
+            return hw[week]
+        if hw:      # 보관 시작 전 주 — 가장 이른 보관본(화면이 '보관본 없음'을 알린다)
+            return min(hw.values(), key=lambda x: x.get("asof", "9999"))
+    return _hist_json("channel_board.json")
 
 
 @st.cache_data
@@ -726,8 +760,8 @@ def load_youtube():
 
 
 @st.cache_data(ttl=1800)
-def load_issuer_news():
-    return D.fetch_issuer_news(n_per_issuer=3)
+def load_issuer_news(end: dt.date | None = None):
+    return D.fetch_issuer_news(n_per_issuer=3, end=end)
 
 
 @st.cache_data(ttl=1800)
@@ -742,8 +776,8 @@ def load_partners():
 
 
 @st.cache_data(ttl=3600)
-def load_partner_news():
-    return D.fetch_partner_news(n_per_company=3)
+def load_partner_news(end: dt.date | None = None):
+    return D.fetch_partner_news(n_per_company=3, end=end)
 
 
 @st.cache_data(ttl=3600)
@@ -753,8 +787,8 @@ def load_regulations(rule_sig: str = ""):
 
 
 @st.cache_data(ttl=3600)
-def load_regulation_news():
-    return D.fetch_regulation_news()
+def load_regulation_news(end: dt.date | None = None):
+    return D.fetch_regulation_news(end=end)
 
 
 @st.cache_data(ttl=86400, show_spinner=False)
@@ -801,12 +835,12 @@ def load_theme_flows():
 
 
 @st.cache_data(ttl=1800)
-def load_news_mentions():
-    return D.fetch_news_mentions()
+def load_news_mentions(end: dt.date | None = None):
+    return D.fetch_news_mentions(end=end)
 
 
 @st.cache_data(ttl=3600)
-def load_theme_search():
+def load_theme_search(asof: dt.date | None = None):
     """테마 키워드별 주간 검색량 증감 (네이버 데이터랩, 키 미설정 시 데모)."""
     cid = csec = None
     try:
@@ -814,11 +848,11 @@ def load_theme_search():
         csec = st.secrets.get("NAVER_CLIENT_SECRET")
     except Exception:
         pass
-    return D.fetch_theme_search(cid, csec)
+    return D.fetch_theme_search(cid, csec, asof=asof)
 
 
 @st.cache_data(ttl=3600)
-def load_datalab(brands_sig: tuple = ()):
+def load_datalab(brands_sig: tuple = (), asof: dt.date | None = None):
     # brands_sig는 캐시 키 전용 — 브랜드 목록이 바뀌면 낡은 캐시를 자동 무효화한다
     cid = csec = None
     try:
@@ -826,7 +860,7 @@ def load_datalab(brands_sig: tuple = ()):
         csec = st.secrets.get("NAVER_CLIENT_SECRET")
     except Exception:
         pass
-    return D.fetch_datalab(cid, csec)
+    return D.fetch_datalab(cid, csec, asof=asof)
 
 
 # ──────────────────────────────────────────────
@@ -857,6 +891,32 @@ with st.sidebar:
         st.caption(f"한국거래소 통계정보 · 순유입(설정·환매) 기준 · {netbuy_df['종목명'].nunique()}개 ETF")
     else:
         st.caption("미업로드 시 데모 데이터로 동작합니다.")
+
+# ── 과거 주차 보기 — 분석 주차를 과거로 고르면 모든 탭이 그 주 기준으로 계산한다.
+# 배치 산출물(국면 보드·채널 보드·자금 흐름)은 주차별 보관본을, 실시간 출처(뉴스·블로그·
+# 유튜브·검색량·규제·지수)는 그 주까지 게시된 것만 쓴다. '오늘'도 그 주 토요일로 둔다.
+_FLOWS_RAW = D.load_etf_flows() or {}
+LATEST_WEEK = weeks[-1] if weeks else sel_week
+PAST = bool(netbuy_live and up is None and _FLOWS_RAW and sel_week != LATEST_WEEK)
+ASOF_FRI = D.week_friday(sel_week, _FLOWS_RAW.get("asof", "")) if PAST else None
+PAST = PAST and ASOF_FRI is not None
+TODAY = ASOF_FRI + dt.timedelta(days=1) if PAST else dt.date.today()
+TODAY_ISO = TODAY.isoformat()
+if PAST:
+    netbuy_df = load_netbuy_upto(_mtime("etf_flows.json"), sel_week)
+    weeks = [w for w in dict.fromkeys(netbuy_df["주차"]) if isinstance(w, str)]
+FLOWS = D.flows_upto(_FLOWS_RAW, sel_week) if PAST else _FLOWS_RAW
+NEWS_END = ASOF_FRI if PAST else None          # 구글 뉴스 기간 검색의 끝
+LAB_ASOF = ASOF_FRI + dt.timedelta(days=3) if PAST else None   # 데이터랩 — 그 주(월~일)까지
+
+
+def upto(items, key: str = "date"):
+    """과거 주차면 그날(TODAY)까지 게시된 항목만. 날짜가 없는 항목은 뺀다."""
+    if not PAST:
+        return items
+    if isinstance(items, dict):
+        return {k: upto(v, key) for k, v in items.items()}
+    return [x for x in items if str(x.get(key) or "")[:10] and str(x.get(key))[:10] <= TODAY_ISO]
 
 # ──────────────────────────────────────────────
 # 공용 계산
@@ -949,22 +1009,24 @@ def did_verified(netbuy_df: pd.DataFrame, uni, treat: str, week: str):
 
 
 youtube = load_youtube()
-blogs = load_blogs()
-datalab_df, datalab_live = load_datalab(tuple(D.DATALAB_GROUPS))
+if PAST:
+    # RSS는 채널당 최근 15개뿐이라 지난 주 영상은 실시간 목록에 없다 — 주간 배치가
+    # 모아 둔 보관본(youtube_archive.json)과 합쳐 그 주까지 올라온 것만 남긴다.
+    _yt = {b: list(v) for b, v in _hist_json("youtube_archive.json").get("brands", {}).items()}
+    for _b, _vs in youtube.items():
+        _have = {v.get("url") for v in _yt.setdefault(_b, [])}
+        _yt[_b] += [v for v in _vs if v.get("url") not in _have]
+    youtube = {b: sorted(upto(vs, "published"), key=lambda v: v.get("published", ""), reverse=True)
+               for b, vs in _yt.items()}
+blogs = upto(load_blogs())
+datalab_df, datalab_live = load_datalab(tuple(D.DATALAB_GROUPS), LAB_ASOF)
 
 # ── 탭 공통 분석 — 홈·③·④가 같은 값을 말하도록 한 곳에서 계산한다.
 # 탭마다 따로 구하면 홈은 "태동 5개가 선점 대상", 리포트는 "착수 1건"처럼
 # 같은 주에 서로 다른 결론을 내놓는다(실측).
-_sb_path = Path(__file__).parent / "data" / "signal_board.json"
-try:
-    SIGNAL = json.loads(_sb_path.read_text())
-except Exception:
-    SIGNAL = {}
+SIGNAL = week_signal(sel_week, PAST)
 BOARD = SIGNAL.get("board", [])
-try:
-    CHANNEL = json.loads((Path(__file__).parent / "data" / "channel_board.json").read_text())
-except Exception:
-    CHANNEL = {}
+CHANNEL = week_channel(sel_week, PAST)
 
 _ALL_EVENTS, CAMPAIGNS = kodex_campaigns(CHANNEL, youtube, blogs, netbuy_df)
 # 리워드를 건 판촉만 따로 — 블로그 소개 글과 매수 이벤트를 같은 칸에 세지 않는다
@@ -1002,7 +1064,7 @@ def _aum_now(kodex_field: str):
 
 
 _TV = {e["종목명"]: e.get("거래대금20일억")
-       for e in (D.load_etf_flows() or {}).get("etfs", [])}
+       for e in FLOWS.get("etfs", [])}
 
 
 def _tv_now(kodex_field: str):
@@ -1028,18 +1090,10 @@ EXPANSION_NEW = [c for c in EXPANSION_CANDS if not c["집행중"]]   # 아직 �
 # ──────────────────────────────────────────────
 # 헤더 + 지수 스트립 (2줄)
 # ──────────────────────────────────────────────
-def _asof(fname: str) -> str:
-    """배치 산출물의 수집일 — 모니터링 도구는 데이터 신선도가 곧 신뢰도다."""
-    try:
-        return json.loads((Path(__file__).parent / "data" / fname).read_text()).get("asof", "—")
-    except Exception:
-        return "—"
-
-
 _meta = [
-    ("시장·수급", _asof("signal_board.json")),
-    ("ETF 자금", _asof("etf_flows.json")),
-    ("채널", _asof("channel_board.json")),
+    ("시장·수급", SIGNAL.get("asof", "—")),
+    ("ETF 자금", (ASOF_FRI.isoformat() if PAST else FLOWS.get("asof")) or "—"),
+    ("채널", CHANNEL.get("asof", "—")),
 ]
 st.markdown(
     '<div class="apphead"><div>'
@@ -1049,11 +1103,22 @@ st.markdown(
     '</div><div class="head-meta">'
     + "".join(f'<div class="hm-item"><div class="hm-k">{k}</div>'
               f'<div class="hm-v">{v}</div></div>' for k, v in _meta)
-    + f'<div class="hm-item"><div class="hm-k">데이터</div>'
-      f'<div class="hm-v"><span class="hm-dot"></span>실시간 연동</div></div>'
+    + (f'<div class="hm-item"><div class="hm-k">데이터</div>'
+       f'<div class="hm-v">과거 주차 · {sel_week}</div></div>' if PAST else
+       f'<div class="hm-item"><div class="hm-k">데이터</div>'
+       f'<div class="hm-v"><span class="hm-dot"></span>실시간 연동</div></div>')
     + '</div></div>',
     unsafe_allow_html=True,
 )
+if PAST:
+    st.info(f"**{sel_week}({ASOF_FRI:%m/%d}) 기준으로 보고 있습니다.** 시장 국면·채널·자금 흐름은 "
+            "그 주 데이터, 뉴스·블로그·유튜브·검색량은 그 주까지 올라온 것만 씁니다. "
+            "블로그·판매채널 게시물은 최근 글 위주로 조회돼 오래된 주일수록 적게 나옵니다. "
+            "구성종목·거래대금·법령 현황은 현재 기준입니다.")
+    _miss = [n for n, d in (("섹터 국면 보드", SIGNAL), ("채널 보드", CHANNEL))
+             if d.get("asof") and d.get("asof") > (ASOF_FRI + dt.timedelta(days=2)).isoformat()]
+    if _miss:
+        st.warning(f"{'·'.join(_miss)}는 이 주의 보관본이 없어 최신 수집분을 보여줍니다.")
 
 
 st.write("")
@@ -1074,10 +1139,7 @@ with tab_home:
     st.write("")
 
     # ── 실데이터 (시그널 보드 · 순매수 · 캠페인)
-    try:
-        _hb = json.loads((Path(__file__).parent / "data" / "signal_board.json").read_text())
-    except Exception:
-        _hb = {}
+    _hb = SIGNAL
     _hrows = _hb.get("board", [])
     from collections import Counter as _HC
     _hstage = dict(_HC(r.get("단계", "관망") for r in _hrows))
@@ -1132,7 +1194,7 @@ with tab_home:
     _today = _now.date()   # 15시간 당겨 '토 15:00'을 '토 00:00'처럼 다룬다
     _last_fri = _today - dt.timedelta(days=(_today.weekday() - 4) % 7 or 7)
     _want_week = f"{_last_fri.month}월 {(_last_fri.day - 1) // 7 + 1}주"
-    if weeks and weeks[-1] != _want_week:
+    if not PAST and weeks and weeks[-1] != _want_week:
         st.warning(
             f"데이터가 최신 주가 아닙니다 — 마지막 수집 **{weeks[-1]}**, "
             f"기대 **{_want_week}** (~{_last_fri}). 주간 배치가 실패했을 수 있습니다.")
@@ -1145,7 +1207,7 @@ with tab_home:
 
     # ── 시장 지수 — 전일 대비를 앞에, 주간 누적을 보조로 (같은 응답에서 둘 다 계산됨)
     _cells = ""
-    _mkt = load_weekly_market()
+    _mkt = load_weekly_market(ASOF_FRI.isoformat() if PAST else None)
     if any(m.get("stale") for m in _mkt):
         load_weekly_market.clear()      # 실패분은 다음 실행에서 다시 조회
     for m in _mkt:
@@ -1167,14 +1229,14 @@ with tab_home:
             f'</div></div>')
     st.markdown(
         f'<div style="font-size:0.7rem;color:{FAINT};font-weight:600;letter-spacing:.06em;'
-        f'margin-bottom:6px;">시장 현황 · 30분마다 갱신</div>'
+        f'margin-bottom:6px;">' + (f'시장 현황 · {ASOF_FRI:%m/%d} 종가' if PAST else '시장 현황 · 30분마다 갱신') + '</div>'
         f'<div class="mkt-strip">{_cells}</div>', unsafe_allow_html=True)
     st.write("")
 
     # ── KPI — 이번 주 주목할 것 하나를 주인공으로
     _top_flow = wk.nlargest(1, "매수강도").iloc[0] if len(wk) else None
     _yt_week = sum(1 for vs in youtube.values() for v in vs
-                   if v.get("published", "") >= (dt.date.today() - dt.timedelta(days=7)).isoformat())
+                   if v.get("published", "") >= (TODAY - dt.timedelta(days=7)).isoformat())
 
     k1, k2, k3, k4 = st.columns(4, gap="medium")
     # 주인공 — 과열/쇠퇴 국면 요약 (판정의 핵심)
@@ -1293,8 +1355,7 @@ with tab_trend:
     st.markdown('<hr class="sec-divider">', unsafe_allow_html=True)
     # 보드를 먼저 읽는다 — 섹터 수를 소제목에 쓰려면 개수가 먼저 있어야 한다.
     # 하드코딩하면 유니버스가 늘 때 소제목과 배지 합계가 어긋난다(22 vs 26).
-    board_file = Path(__file__).parent / "data" / "signal_board.json"
-    sb = json.loads(board_file.read_text()) if board_file.exists() else {}
+    sb = SIGNAL
     rows_all = sb.get("board", [])
     sub_header("02", "섹터 시그널 보드",
                f"{len(rows_all)}개 섹터의 현재 단계 판정 — 주 1회 갱신"
@@ -1543,8 +1604,8 @@ with tab_trend:
     sub_header("03", "관심과 화제", "대중 검색량(수요) · 언론 언급량(화제성) — 콘텐츠 소재의 근거")
 
     # ── 실시간 뉴스 키워드 언급량 + 시장 트렌드 브리핑 (구글 뉴스 RSS · 실데이터)
-    kw_counts, articles, news_live = load_news_mentions()
-    search_deltas, search_live = load_theme_search()
+    kw_counts, articles, news_live = load_news_mentions(NEWS_END)
+    search_deltas, search_live = load_theme_search(LAB_ASOF)
 
     nc1, nc2 = st.columns([6, 6], gap="large")
     with nc1:
@@ -1617,10 +1678,7 @@ with tab_trend:
     sub_header("04", "금주 성과와 수급", "섹터별 실제 주간 수익률과 외국인·연기금 자금 흐름")
 
     # 섹터별 실제 주간 수익률 · 주간 수급 — 주간 배치 실데이터 (data/signal_board.json)
-    try:
-        _sb_wk = json.loads(board_file.read_text()) if board_file.exists() else {}
-    except Exception:
-        _sb_wk = {}
+    _sb_wk = SIGNAL
     wk_rows = [r for r in _sb_wk.get("board", []) if r.get("주간수익률") is not None]
     wk_range = _sb_wk.get("주간구간", "")
     wk_bench = _sb_wk.get("벤치주간수익률")
@@ -1751,15 +1809,11 @@ with tab_channel:
     section_header("STEP 2 · MONITOR", "채널 모니터링", "경쟁 운용사가 지금 무엇을 밀고 있는지 — 공식 홈페이지 배너·유튜브·블로그·뉴스를 수집합니다.")
     st.write("")
 
-    blogs = load_blogs()
-    _week_ago = (dt.date.today() - dt.timedelta(days=7)).isoformat()
+    blogs = upto(load_blogs())
+    _week_ago = (TODAY - dt.timedelta(days=7)).isoformat()
 
     # ── 경쟁사 캠페인 보드 — 주간 배치(data/channel_board.json) + RSS 실시간
-    ch_file = Path(__file__).parent / "data" / "channel_board.json"
-    try:
-        ch_data = json.loads(ch_file.read_text()) if ch_file.exists() else {}
-    except Exception:
-        ch_data = {}
+    ch_data = CHANNEL
     ch_brands = {b["브랜드"]: b for b in ch_data.get("brands", [])}
 
     def brand_themes(brand: str) -> str:
@@ -1792,7 +1846,7 @@ with tab_channel:
 
     grp_amc, grp_sec, grp_bank = st.tabs(["운용사", "증권 (판매채널)", "은행 (판매채널)"])
 
-    partners = load_partners()
+    partners = upto(load_partners())
 
     def partner_group(group: str, note: str):
         """증권/은행 서브탭 — 운용사 탭과 같은 형식(번호 소제목·같은 카드)으로 ETF 마케팅만 본다.
@@ -1803,14 +1857,14 @@ with tab_channel:
         rows = [c for c in D.PARTNER_CHANNELS if c["그룹"] == group]
         feed = [f for f in partners if f["그룹"] == group]
         etf = [f for f in feed if re.search(D.ETF_CONTENT_PAT, f["title"])]
-        news_all = load_partner_news()
+        news_all = upto(load_partner_news(NEWS_END))
         news = {c["회사"]: news_all.get(c["회사"], []) for c in rows}
         n_news = sum(len(v) for v in news.values())
         n = len(rows)
 
         def _ago(s) -> str:
             try:
-                d = (dt.date.today() - dt.date.fromisoformat(str(s)[:10])).days
+                d = (TODAY - dt.date.fromisoformat(str(s)[:10])).days
             except (ValueError, TypeError):
                 return "—"
             return "오늘" if d <= 0 else "어제" if d == 1 else f"{d}일"
@@ -2004,14 +2058,14 @@ with tab_channel:
         _ev_none = [b for b, live, _ in _ev_live if not live]
         _ev_live = [(b, live, evs) for b, live, evs in _ev_live if live]
         if _ev_live:
-            _today_iso = dt.date.today().isoformat()
+            _today_iso = TODAY.isoformat()
             for _b, _live, _evs in _ev_live:
                 _rows = ""
                 for e in sorted(_live, key=lambda x: x.get("종료") or "9999")[:8]:
                     _end = e.get("종료") or ""
                     _left = ""
                     if _end >= _today_iso:
-                        _d = (dt.date.fromisoformat(_end) - dt.date.today()).days
+                        _d = (dt.date.fromisoformat(_end) - TODAY).days
                         _left = (f'<span style="color:{RED};font-weight:700;">D-{_d}</span>'
                                  if _d <= 14 else f'<span style="color:{MUTED};">D-{_d}</span>')
                     _rows += (
@@ -2088,6 +2142,8 @@ with tab_channel:
                 st.caption(
                     "⚠ 수집 실패 " + ", ".join(f"{b}({e.split(':')[0]})" for b, e in _yt_fail.items())
                     + " — 유튜브 RSS 일시 제한입니다. 직전 성공분을 표시 중이며 잠시 후 자동 복구됩니다.")
+        elif PAST:
+            st.info(f"{sel_week}까지 올라온 영상이 보관본에 없습니다.")
         else:
             st.info("유튜브 수집에 실패했습니다 — RSS 일시 제한일 수 있습니다. "
                     "잠시 후 새로고침하면 복구됩니다.")
@@ -2100,7 +2156,7 @@ with tab_channel:
         # 날짜도 '2026-08-05'가 32번 반복돼 최신 여부가 안 읽혔다 → 상대 표기.
         def _days_ago(s) -> int | None:
             try:
-                return (dt.date.today() - dt.date.fromisoformat(str(s)[:10])).days
+                return (TODAY - dt.date.fromisoformat(str(s)[:10])).days
             except (ValueError, TypeError):
                 return None
 
@@ -2137,12 +2193,14 @@ with tab_channel:
                     f'{len(posts)}건 · 이번 주 {_n_fresh}건</span></div>{items}</div>',
                     unsafe_allow_html=True,
                 )
+        elif PAST:
+            st.info(f"{sel_week}까지 올라온 글이 조회 범위에 없습니다 — 블로그 RSS는 최근 글만 줍니다.")
         else:
             st.info("블로그 수집에 실패했습니다. 네트워크 상태를 확인해주세요.")
 
         # ── ④ 운용사 뉴스 이슈 (외부 언론)
         st.markdown('<hr class="sec-divider">', unsafe_allow_html=True)
-        _inews = load_issuer_news()
+        _inews = load_issuer_news(NEWS_END)
         _in_fail = getattr(D, "ISSUER_NEWS_STATUS", {})
         _n_art = sum(len(v) for v in _inews.values())
         sub_header("05", "운용사 뉴스 이슈",
@@ -2289,7 +2347,11 @@ with tab_did:
     # 처치군으로 잡아 '수동 지정' DiD를 그렸는데, 캡처하면 실제 분석처럼 읽혀 뺐다.
     if not usable:
         if short:
-            st.info(f"진행 중인 이벤트의 대상 ETF가 상장 직후라 이벤트 전 자금 흐름 이력이 "
+            # 상장 직후가 아니라 수집 시작 직후일 수도 있다 — 과거 주차에서 7월 초를 고르면
+            # 오래된 상품도 이력이 짧다. 이유를 갈라 쓴다.
+            _why_short = ("대상 ETF가 상장 직후라" if any(e.get("_listed") for e in short)
+                          else f"자금 흐름 수집이 {weeks[0]}부터라")
+            st.info(f"진행 중인 이벤트의 {_why_short} 이벤트 전 자금 흐름 이력이 "
                     f"{_pre_need}주보다 짧아 측정할 수 없습니다 — 이력이 {_pre_need}주 쌓이면 "
                     "자동으로 측정을 시작합니다.")
         elif campaigns:
@@ -2689,18 +2751,12 @@ with tab_report:
     st.write("")
 
     # ── 리포트 컨텍스트 (실데이터 · 탭 간 의존 없이 자체 완결)
-    try:
-        _sb_all = json.loads((Path(__file__).parent / "data" / "signal_board.json").read_text())
-    except Exception:
-        _sb_all = {}
+    _sb_all = SIGNAL
     rep_board = _sb_all.get("board", [])
-    rep_kw, rep_articles, rep_news_live = load_news_mentions()
-    rep_search, rep_search_live = load_theme_search()
-    rep_blogs = load_blogs()
-    try:
-        _ch = json.loads((Path(__file__).parent / "data" / "channel_board.json").read_text())
-    except Exception:
-        _ch = {}
+    rep_kw, rep_articles, rep_news_live = load_news_mentions(NEWS_END)
+    rep_search, rep_search_live = load_theme_search(LAB_ASOF)
+    rep_blogs = blogs
+    _ch = CHANNEL
     # ③과 같은 파이프라인 — 탭마다 따로 계산해 숫자가 어긋나던 것을 없앤다
     rep_events, _rep_all = kodex_campaigns(_ch, youtube, rep_blogs, netbuy_df)
     # 리포트가 말하는 '집행'도 ③과 같이 이벤트 기준 — 콘텐츠 푸시는 ②에서 본다
@@ -2709,7 +2765,7 @@ with tab_report:
     # 경쟁사 진행 중 이벤트 — 마감 임박순. 발행량 건수보다 '어디에 돈을 걸었나'가
     # 03이 답해야 할 질문이다. 종료일을 못 읽은 건(제목에 기간 표기가 없는 공지)은
     # 순서를 판단할 수 없어 뒤로 보낸다.
-    _today = dt.date.today().isoformat()
+    _today = TODAY.isoformat()
     rival_events = []
     for _b in (_ch.get("brands") or []):
         for _e in (_b.get("이벤트목록") or []):
@@ -2740,7 +2796,7 @@ with tab_report:
     # 또 '시장대표'를 빼느라 그 주 1위 S&P 500(+3,245억)이 문장에서 사라졌다(2026-12 1주).
     # 채권·MMF·혼합자산은 시장 방향보다 대기 자금이라 뺀다 — 공식 기초자산분류 기준.
     _ix: dict[str, float] = {}
-    for _e in (D.load_etf_flows() or {}).get("etfs", []):
+    for _e in FLOWS.get("etfs", []):
         _k = D.krx_class(_e["종목명"])
         if not _k or _k.get("기초자산분류") != "주식" or "인버스" in (_k.get("추적배수") or ""):
             continue
@@ -2834,7 +2890,8 @@ with tab_report:
     # 신규 ETF 출시 후보 — 태동·확산 섹터에서 '경쟁사엔 있고 KODEX엔 없는' 세부 테마.
     # B가 "있는 상품을 밀까"라면 여기는 "없는 상품을 만들까".
     niche_all, niche_sectors = load_launch_niches(
-        _mtime("etf_flows.json"), _mtime("signal_board.json"),
+        sel_week, PAST, _mtime("etf_flows.json"), _mtime("signal_board.json"),
+        _mtime("signal_board_history.json"),
         _mtime("etf_holdings.json"), _mtime("etf_prices.json"))
     niche_go = [n for n in niche_all if n["판정"] == "출시 검토"]
     niche_watch = [n for n in niche_all if n["판정"] == "관찰"]
@@ -2842,7 +2899,7 @@ with tab_report:
     niche_aff = [n for n in niche_all if n["판정"] == "계열 보유"]
 
     ctx = {
-        "week": report_week, "asof": _sb_all.get("asof", ""), "issued": dt.date.today().isoformat(),
+        "week": report_week, "asof": _sb_all.get("asof", ""), "issued": TODAY.isoformat(),
         "n_sectors": n_sectors, "n_kodex": len(kodex_list(netbuy_df)),
         "stage_counts": stage_ct, "regime": regime,
         "bench_ret": _sb_all.get("벤치주간수익률"),
@@ -3122,7 +3179,7 @@ with tab_report:
         st.download_button(
             "📄 주간 리포트 내려받기 (HTML → 인쇄 시 PDF)",
             _html.encode("utf-8"),
-            file_name=f"KODEX_주간마케팅리포트_{dt.date.today().isoformat()}.html",
+            file_name=f"KODEX_주간마케팅리포트_{TODAY.isoformat()}.html",
             mime="text/html",
             type="primary",
         )
@@ -3151,7 +3208,8 @@ with tab_reg:
         + "|" + (getattr(D, "REG_EXCLUDE", None).pattern if hasattr(D, "REG_EXCLUDE") else "")
     # 반환 형태가 (목록, 출처별 상태)로 바뀌어 캐시 키에 버전을 섞는다
     regs, reg_status = load_regulations(_rule_sig + "|v2-paged")
-    reg_news = load_regulation_news()
+    regs = upto(regs)
+    reg_news = upto(load_regulation_news(NEWS_END))
     rel = [r for r in regs if r["관련"]]
 
     # ── 집행 중 마케팅 × 규제 교차 경고
@@ -3193,7 +3251,7 @@ with tab_reg:
         if rel:
             KIND_C = {"법률": "#B5321F", "시행령": "#1B4DE4", "규정·고시": "#6B4FBB",
                       "정책방안": "#B0801F", "기타": "#5C6572"}
-            _today_s = dt.date.today().isoformat()
+            _today_s = TODAY.isoformat()
             rows = ""
             for r in rel[:10]:
                 c = KIND_C.get(r["유형"], "#5C6572")
@@ -3262,7 +3320,7 @@ with tab_reg:
         unsafe_allow_html=True)
     laws, laws_why = load_laws()
     if laws:
-        _today = dt.date.today().isoformat()
+        _today = TODAY.isoformat()
         rows = ""
         for l in laws:
             시행 = l.get("시행일") or "—"

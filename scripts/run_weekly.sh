@@ -66,6 +66,10 @@ for s in weekly_batch etf_batch channel_batch sector_universe; do
     fi
 done
 
+# 주차별 보관 — 분석 주차를 과거로 골랐을 때 그 주의 채널 보드·유튜브 목록을 띄운다.
+# (signal_board는 weekly_batch가 직접 data/signal_board_history.json에 보관한다)
+"$PY" scripts/channel_history.py || log "  ! 채널 주차별 보관 실패"
+
 # 산출물이 실제로 최신 주를 담았는지 확인 — 배치가 조용히 옛 주를 남기는 것을 잡는다.
 # signal_board만 보면 부족하다. 화면의 '분석 주차'는 etf_flows가 결정하므로
 # weekly_batch만 성공하고 etf_batch가 실패하면 날짜가 어긋난 채 갱신된 것처럼 보인다
