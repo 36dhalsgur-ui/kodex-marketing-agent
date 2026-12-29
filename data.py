@@ -593,6 +593,9 @@ def real_netbuy_frame(flows: dict) -> pd.DataFrame:
                 "기초시장": market, "운용사": e["운용사"],
                 "기초지수": e.get("기초지수", ""), "첫주차": e.get("첫주차"),
                 "순매수액": flow, "순자산": aum,
+                # 그 주 순자산 — 유입강도의 분모(전주 순자산)를 주마다 다르게 잡는다.
+                # '순자산'은 최신 값 하나라 대조군 가중치·규모 판정용으로 남긴다.
+                "주순자산": w.get("순자산억"),
                 # 장내 매매 주체 — 순유입(설정·환매)과 다른 면을 본다.
                 # 순유입: '새 돈이 들어왔나' / 개인 순매수: '개인이 샀나'.
                 "개인순매수": w.get("개인순매수억"),
@@ -643,10 +646,22 @@ def demo_netbuy_data(n_weeks: int = 8) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
+def _prev_aum(df: pd.DataFrame) -> pd.Series:
+    """종목별 전주 순자산. 주별 순자산(주순자산)이 있으면 그것을, 없으면(옛 산출물·
+    업로드 엑셀) 종목 단위 순자산을 쓴다.
+
+    예전엔 항상 종목 단위 최신 순자산이라 '전주 순자산'이 실제로는 매주 같은 최신 값이었다
+    (실측 2026-12-29: KODEX 200 7월 3주 분모가 그 주 24.6조가 아니라 12월 값)."""
+    base = df["순자산"]
+    if "주순자산" in df.columns:
+        base = df["주순자산"].where(df["주순자산"].notna(), df["순자산"])
+    return base.groupby(df["종목명"]).shift(1)
+
+
 def add_intensity(df: pd.DataFrame) -> pd.DataFrame:
     """매수강도 = (주간 순매수액 / 전주 순자산) × 100."""
     df = df.copy()
-    df["전주순자산"] = df.groupby("종목명")["순자산"].shift(1)
+    df["전주순자산"] = _prev_aum(df)
     df["매수강도"] = (df["순매수액"] / df["전주순자산"] * 100).round(2)
     return df
 
@@ -2300,7 +2315,7 @@ def did_latest(df: pd.DataFrame, treat: str, controls: list[str], event_week: st
 def _smoothed_intensity(df: pd.DataFrame) -> pd.DataFrame:
     """매수강도(스무딩) = 순매수액 / (전주 순자산 + α) × 100."""
     d = df.copy()
-    d["전주순자산"] = d.groupby("종목명")["순자산"].shift(1)
+    d["전주순자산"] = _prev_aum(d)
     d["강도"] = d["순매수액"] / (d["전주순자산"] + LAPLACE_ALPHA) * 100
     return d
 
